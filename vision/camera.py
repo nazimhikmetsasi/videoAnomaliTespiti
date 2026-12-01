@@ -25,6 +25,7 @@ import cv2
 import numpy as np
 
 from vision.evidence import EvidenceWriter, default_mongo_url
+from vision.face import SAMPLE_SEC
 from vision.health_client import HealthClient
 from vision.publish import CandidatePublisher, tick_due
 from vision.rules.engine import Candidate, RuleEngine, Zone
@@ -156,7 +157,7 @@ class CameraPipeline:
     def __init__(self, source: str, args, *, reid_model: str,
                  stream_server: StreamServer | None = None,
                  camera_id: str = "", zones_stem: str = "", keeper=None,
-                 clock=time.time) -> None:
+                 clock=time.time, face_tracker=None) -> None:
         self.args, self.source_arg = args, source
         self.clock = clock          # enjekte edilebilir: nabiz politikasi testi icin
         self._last_tick: float | None = None
@@ -164,6 +165,7 @@ class CameraPipeline:
         # Kameralar arasi PAYLASILAN budayici (vision/retention.py); kanit
         # yazicisi start() icinde kuruluyor, oraya tasinmali.
         self.keeper = keeper
+        self.face_tracker = face_tracker      # None = yuz tanima kapali
         self.stream_server = stream_server
         self.preprocess = Preprocessor(clahe=not args.no_clahe)
         self.tracker = Tracker(device=args.device, gmc_method=args.gmc,
@@ -177,7 +179,8 @@ class CameraPipeline:
         self.source = VideoSource(source, loop=args.loop,
                                   realtime=getattr(args, "realtime", False),
                                   hw_decode=getattr(args, "hw_decode", False),
-                                  fit=(FRAME_W, FRAME_H))
+                                  fit=(FRAME_W, FRAME_H),
+                                  raw_every_sec=SAMPLE_SEC if face_tracker else 0.0)
         self.publisher: CandidatePublisher | None = None
         self.settings_client: SettingsClient | None = None
         self.evidence_writer: EvidenceWriter | None = None
@@ -236,7 +239,8 @@ class CameraPipeline:
         if args.settings_url and args.rules:
             self.settings_client = SettingsClient(
                 args.settings_url, self.camera_id, self.rule_engine,
-                interval=args.settings_interval, token=args.settings_token or None)
+                interval=args.settings_interval, token=args.settings_token or None,
+                face_tracker=self.face_tracker)
             self.settings_client.start()
             print(f"  esik sicak yukleme: {args.settings_url} "
                   f"(camera_id={self.camera_id}, interval={args.settings_interval}s)")
@@ -245,7 +249,7 @@ class CameraPipeline:
                 self.source, storage_dir=args.storage_dir,
                 api_base_url=args.settings_url, token=args.settings_token or "",
                 mongo_url=default_mongo_url(), epoch_base=self.epoch_base,
-                keeper=self.keeper)
+                keeper=self.keeper, face_tracker=self.face_tracker)
             self.evidence_writer.start()
             print(f"  kanit uretimi: acik (storage_dir={args.storage_dir})")
             if self.keeper is not None:
@@ -358,6 +362,9 @@ class CameraPipeline:
                 for tid in cand.track_ids:
                     active_labels[tid] = cand.anomaly_type
 
+        if self.face_tracker is not None:
+            # Hizli: aralik dolmadiysa ya da kare ham degilse aninda doner.
+            self.face_tracker.offer(self.camera_id, frame, tracks)
         if self.evidence_writer is not None:
             # I/O yok -- epizot takibi hafif, ana dongude guvenle cagrilir.
             self.evidence_writer.on_frame(self.camera_id, frame.idx, ts, frame.ts,

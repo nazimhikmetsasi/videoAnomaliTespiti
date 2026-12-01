@@ -88,6 +88,35 @@ armBtn.addEventListener("click", async () => {
     }
 });
 
+// Asama 15: Kritik filtre -- acikken yalniz Dusme ve Bolgede Kosma bildirim uretir.
+// Kur/Birak gibi ANINDA uygulanir (Kaydet'i beklemez), kapsam armed ile ayni.
+const critBtn = document.createElement("button");
+armBtn.insertAdjacentElement("afterend", critBtn);
+
+function _paintCrit(on) {
+    critBtn.textContent = on ? "Kritik filtre açık" : "Kritik filtre kapalı";
+    critBtn.className = "ml-3 px-4 py-2 rounded font-body-sm text-body-sm transition-all " +
+        (on ? "bg-secondary-container text-on-secondary-container" : "bg-surface-container border border-outline-variant text-on-surface-variant");
+    critBtn.title = on
+        ? "Yalnız düşme ve bölgede koşma bildirim üretir. Tıklayınca kapanır."
+        : "Tüm anomali tipleri bildirim üretir. Tıklayınca yalnız düşme ve bölgede koşma kalır.";
+}
+
+critBtn.addEventListener("click", async () => {
+    if (!loaded) return;
+    critBtn.disabled = true;
+    try {
+        const path = scope === "camera" ? "/api/settings/" + scopeCameraId : "/api/settings";
+        loaded = await api(path, { method: "PUT", body: { critical_only: !loaded.critical_only } });
+        _paintCrit(loaded.critical_only);
+        lastChangedP.textContent = "Son değişiklik: " + fmtDateTime(loaded.updated_at);
+    } catch (e) {
+        alert("Kritik filtre değiştirilemedi: " + e.message);
+    } finally {
+        critBtn.disabled = false;
+    }
+});
+
 // Kamera kapsaminda source==="global" ise (henuz kameraya ozel satir yok)
 // kullaniciya bunun devralinan deger oldugu belirtilir.
 const sourceHint = document.createElement("p");
@@ -195,6 +224,7 @@ async function _loadSettings() {
     // kaydedilmemis taslak degeri degil -- oradan boyanirsa dugme gercekte
     // olmayan bir modu gosterir.
     _paintArm(loaded.armed);
+    _paintCrit(!!loaded.critical_only);
     sourceHint.style.display = scope === "camera" && loaded.source === "global" ? "" : "none";
     lastChangedP.textContent = "Son değişiklik: " + fmtDateTime(loaded.updated_at);
 }

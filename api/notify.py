@@ -180,6 +180,49 @@ def _is_armed(db, camera_id: int) -> bool:
     return True if value is None else bool(value)
 
 
+# Asama 15: kritik filtre ve bilinen kisi bastirmasi (ASAMA15_PLAN.md SS4.4).
+CRITICAL = {"FALL", "RUN_ZONE"}
+
+
+def suppress_reason(anomaly_type: str, persons: list | None, critical_only: bool) -> str | None:
+    """None = gonder; aksi halde 'kritik filtre' / 'bilinen kisi'. Kritik tipler
+    bilinen kisiyle de gider (ailedeki birinin dusmesi bildirilmeli). persons
+    bos/None (kanit gelmedi) -> gonder: belirsizlikte gurultulu taraf."""
+    if anomaly_type in CRITICAL:
+        return None
+    if critical_only:
+        return "kritik filtre"
+    if persons and all(isinstance(p, dict) and p.get("durum") == "bilinen" for p in persons):
+        return "bilinen kisi"
+    return None
+
+
+def _is_critical_only(db, camera_id: int) -> bool:
+    """_is_armed ile ayni cozum: kamera satiri, yoksa genel satir, yoksa FALSE."""
+    value = db.execute(text("""
+        SELECT COALESCE(
+            (SELECT critical_only FROM detection_settings WHERE camera_id = :cam),
+            (SELECT critical_only FROM detection_settings WHERE camera_id IS NULL),
+            FALSE)
+    """), {"cam": camera_id}).scalar()
+    return bool(value)
+
+
+def _await_persons(db, event_id: int, persons: list | None, wait_sec: float) -> list | None:
+    """Kisi bilgisi yoksa `wait_sec` boyunca 1 sn arayla olay satirini yeniden okur
+    (kanit sonradan eslesebilir). Bilinen kisi hic kayitli degilse beklenmez:
+    bastirilacak bir sey yok, her olayi bosuna geciktirmeyelim."""
+    if persons or not db.execute(text("SELECT EXISTS (SELECT 1 FROM known_persons)")).scalar():
+        return persons
+    for _ in range(max(0, math.ceil(wait_sec))):
+        _sleep(1.0)
+        persons = db.execute(text("SELECT persons FROM events WHERE id = :id"),
+                             {"id": event_id}).scalar()
+        if persons:
+            break
+    return persons
+
+
 _SEVERITY_DOWN = {"critical": "high", "high": "medium", "medium": "low", "low": "low"}
 
 
@@ -240,7 +283,7 @@ def _process_event(event_id: int) -> None:
         row = db.execute(
             text("""
                 SELECT e.camera_id, e.anomaly_type, e.confidence, e.duration_ms,
-                       e.started_at, e.track_ids, e.severity, e.frame_path,
+                       e.started_at, e.track_ids, e.severity, e.frame_path, e.persons,
                        c.name AS camera_name, z.name AS zone_name
                 FROM events e
                 JOIN cameras c ON c.id = e.camera_id
@@ -259,6 +302,19 @@ def _process_event(event_id: int) -> None:
             _counters["skipped"] += 1
             db.add(Notification(event_id=event_id, channel="telegram", target="-",
                                  status="skipped", error="evde modu"))
+            db.commit()
+            return
+
+        # Asama 15: kritik filtre / bilinen kisi -- dogrulamadan ONCE (kota harcanmaz).
+        critical_only = _is_critical_only(db, row["camera_id"])
+        persons = row.get("persons")
+        if row["anomaly_type"] not in CRITICAL and not critical_only:
+            persons = _await_persons(db, event_id, persons, LLM_VERIFY_WAIT_SEC)
+        reason = suppress_reason(row["anomaly_type"], persons, critical_only)
+        if reason is not None:
+            _counters["skipped"] += 1
+            db.add(Notification(event_id=event_id, channel="telegram", target="-",
+                                 status="skipped", error=reason))
             db.commit()
             return
 

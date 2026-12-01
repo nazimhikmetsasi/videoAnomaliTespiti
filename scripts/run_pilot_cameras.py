@@ -98,7 +98,8 @@ def wants_loop(source_type: str, loop_requested: bool) -> bool:
 
 def build_run_command(names: list[str], sources: list[str], port: int, *,
                        settings_url: str, settings_token: str, loop: bool,
-                       kafka: str = KAFKA_BOOTSTRAP, model: str = "") -> list[str]:
+                       kafka: str = KAFKA_BOOTSTRAP, model: str = "",
+                       faces: bool = False) -> list[str]:
     """TEK surec, N kamera (Asama 10.3).
 
     Onceden kamera basina bir surec aciliyordu ve her surec kendi model
@@ -131,6 +132,8 @@ def build_run_command(names: list[str], sources: list[str], port: int, *,
         cmd.append("--loop")
     if model:
         cmd += ["--model", model]
+    if faces:
+        cmd.append("--faces")
     return cmd
 
 
@@ -143,6 +146,14 @@ ENGINE_PATH = ROOT / "models" / "yolo26s-pose.engine"
 
 def default_model() -> str:
     return "models/yolo26s-pose.engine" if ENGINE_PATH.is_file() else ""
+
+
+FACE_MODEL_FILES = ("face_detection_yunet_2023mar.onnx", "face_recognition_sface_2021dec.onnx")
+
+
+def default_faces() -> bool:
+    """Iki yuz modeli de indirilmisse yuz tanima acilir (Asama 15)."""
+    return all((ROOT / "models" / n).is_file() for n in FACE_MODEL_FILES)
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -285,7 +296,7 @@ def main(argv: list[str] | None = None) -> int:
     cmd = build_run_command(chosen, sources, port, settings_url=args.settings_url,
                              settings_token=token,
                              loop=any(wants_loop(t, not args.no_loop) for t in types),
-                             kafka=args.kafka, model=default_model())
+                             kafka=args.kafka, model=default_model(), faces=default_faces())
     log_path = log_dir / "vision.log"
     log_file = open(log_path, "w", encoding="utf-8")
     log_files = [log_file]

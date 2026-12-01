@@ -35,6 +35,7 @@ _SETTINGS_DEFAULTS = dict(
     spark_min_sec={"FALL": 0.0, "RUN": 1.0, "ZONE_VIOLATION": 1.0, "LOITERING": 2.0, "FIGHT": 0.5},
     tcn_min_conf=0.60,
     armed=True,          # Kur/Birak; varsayilan Koruma (init.sql DEFAULT TRUE)
+    critical_only=False,  # Asama 15 kritik filtre; varsayilan kapali
 )
 
 

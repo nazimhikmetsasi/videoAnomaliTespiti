@@ -176,7 +176,7 @@ def test_build_engine_tensorrt_yoksa_export_yok(monkeypatch):
 
 
 def test_main_engine_bayragi(monkeypatch, tmp_path):
-    for name in fetch_models.MODELS:
+    for name in (*fetch_models.MODELS, *fetch_models.FACE_MODELS):
         (tmp_path / name).write_bytes(b"x")
     eng = tmp_path / "e.engine"
     eng.write_bytes(b"x")

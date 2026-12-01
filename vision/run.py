@@ -119,6 +119,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--perf-threads", action="store_true",
                         help="kapanista is parcacigi basina CPU tablosu (Asama 16a)")
     parser.add_argument("--heartbeat-sec", type=float, default=5.0, help="0 = kapali (SS7)")
+    parser.add_argument("--faces", action="store_true",
+                        help="yuz tanima (YuNet + SFace); modeller models/ altinda olmali")
     return parser.parse_args(argv)
 
 
@@ -317,6 +319,17 @@ def main(argv: list[str] | None = None) -> int:
                                         detector.has_reid_feats)
     print(f"  ReID: {reid_note}")
 
+    face_tracker = None
+    if args.faces:
+        from vision.face import DET_MODEL, REC_MODEL, FaceEngine, FaceTracker
+        if not (Path(DET_MODEL).is_file() and Path(REC_MODEL).is_file()):
+            print(f"  HATA: yuz modelleri yok ({DET_MODEL}, {REC_MODEL}); "
+                  "scripts/fetch_models.py ile indirilir")
+            return 2
+        face_tracker = FaceTracker(FaceEngine())
+        face_tracker.start()
+        print("  yuz tanima: acik (YuNet + SFace)")
+
     stream_server: StreamServer | None = None
     if args.ws:
         # JWT_SECRET ortamdan okunur -- yoksa StreamServer.start() sunucuyu
@@ -343,7 +356,7 @@ def main(argv: list[str] | None = None) -> int:
                                  max_gb=args.storage_max_gb) if args.evidence else None
     pipes = [CameraPipeline(src, args, reid_model=reid_model,
                             stream_server=stream_server, camera_id=name,
-                            keeper=keeper)
+                            keeper=keeper, face_tracker=face_tracker)
              for src, name in zip(sources, names)]
     for pipe in pipes:
         pipe.start()
@@ -436,6 +449,11 @@ def main(argv: list[str] | None = None) -> int:
                   f"{pipe.last_error or ''}")
             continue
         print_report(pipe, args, f" - {pipe.camera_id or pipe.source_arg}" if multi else "")
+    if face_tracker is not None:
+        face_tracker.stop()
+        print(f"\n  yuz tanima            : deneme {face_tracker.attempts}  "
+              f"kuyruktan dusen {face_tracker.dropped}  yuz yok {face_tracker.no_face}  "
+              f"gomme uretilen iz {face_tracker.tracks_embedded}  hata {face_tracker.errors}")
     if multi:
         total = sum(p.frames / p.elapsed for p in pipes if p.frames)
         print(f"\n  TOPLAM: {len(pipes)} kamera, {total:.1f} FPS "

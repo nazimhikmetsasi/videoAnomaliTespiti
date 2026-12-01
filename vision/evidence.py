@@ -211,6 +211,7 @@ class _Job:
     # eklenmis): dogrulama gorselinde olayin disindaki kisilerin basi da
     # bulaniklastirilir (ASAMA14_5_PLAN.md SS1).
     all_samples: list[dict] = field(default_factory=list)
+    persons: list[dict] | None = None
 
 
 class EvidenceWriter:
@@ -222,8 +223,10 @@ class EvidenceWriter:
                  min_sec: dict[str, float] | None = None,
                  api_base_url: str = "", token: str = "",
                  mongo_url: str = "", queue_max: int = 8,
-                 epoch_base: float = 0.0, keeper=None) -> None:
+                 epoch_base: float = 0.0, keeper=None, face_tracker=None) -> None:
         self.source = source
+        # None = yuz tanima kapali: POST govdesine `persons` hic konmaz.
+        self.face_tracker = face_tracker
         self.storage_dir = Path(storage_dir)
         self.tracker = EpisodeTracker(spark_window_sec, min_hits, min_sec)
         self._pose: dict[tuple[str, int], _PoseBuffer] = {}
@@ -318,8 +321,12 @@ class EvidenceWriter:
         frames, truncated = select_clip_frames(
             self.source.snapshot(), ep.wall_start, ep.wall_end)
         pose_samples = self._collect_pose(camera_id, ep)
+        # Kimlik burada (ana dongu, hafif) alinir: yazma kuyrugu gecikirse iz
+        # ornekleri silinmis olabilir.
+        persons = (self.face_tracker.persons(camera_id, [int(t) for t in ep.track_key.split("-")])
+                   if self.face_tracker is not None else None)
         self._enqueue(_Job(ep, frames, truncated, pose_samples,
-                           self._collect_all_tracks(camera_id, ep)))
+                           self._collect_all_tracks(camera_id, ep), persons))
 
     def _collect_all_tracks(self, camera_id: str, ep: Episode) -> list[dict]:
         """En guclu anin (sahne zamani `best.ts`) +-VERIFY_WINDOW_SEC'i icinde
@@ -407,7 +414,8 @@ class EvidenceWriter:
 
         mongo_ref = self._write_pose_sequence(ep, job.pose_samples)
         self._post_evidence(ep, event_start, event_end, clip_rel, frame_rel,
-                            job.truncated, mongo_ref)
+                            job.truncated, mongo_ref,
+                            **({} if job.persons is None else {"persons": job.persons}))
 
         # Budama YAZDIKTAN sonra ve bu arka plan thread'inde: ana goru
         # dongusu hicbir sekilde diskte beklemez. Kendi hatasi kaniti
@@ -480,7 +488,8 @@ class EvidenceWriter:
 
     def _post_evidence(self, ep: Episode, start_time: float, end_time: float,
                         clip_rel: str | None, frame_rel: str | None,
-                        truncated: bool, mongo_ref: str | None) -> None:
+                        truncated: bool, mongo_ref: str | None,
+                        persons: list[dict] | None = None) -> None:
         if not self._api_base_url:
             return
         body = {
@@ -489,6 +498,8 @@ class EvidenceWriter:
             "frame_path": frame_rel, "clip_path": clip_rel,
             "clip_truncated": truncated, "mongo_ref": mongo_ref,
         }
+        if persons is not None:
+            body["persons"] = persons
         try:
             resp = self._http.post(f"{self._api_base_url}/api/evidence", json=body)
             resp.raise_for_status()

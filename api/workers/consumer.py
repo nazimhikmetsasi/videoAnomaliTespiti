@@ -349,6 +349,8 @@ def _match_pending_evidence(db: Session, event_id: int, camera_id: int, anomaly_
             event.clip_path = ev.clip_path
         if ev.mongo_ref:
             event.mongo_ref = ev.mongo_ref
+        if ev.persons:
+            event.persons = ev.persons
     mongo_ref = ev.mongo_ref   # commit sonrasi ORM nesnesi expire olur
     ev.event_id = event_id
     db.commit()

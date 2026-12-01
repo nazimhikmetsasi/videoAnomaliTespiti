@@ -46,7 +46,7 @@ async function api(path, opts = {}) {
     const headers = Object.assign({}, opts.headers);
     if (token()) headers["Authorization"] = "Bearer " + token();
     let body = opts.body;
-    if (body && typeof body === "object" && !(body instanceof URLSearchParams)) {
+    if (body && typeof body === "object" && !(body instanceof URLSearchParams) && !(body instanceof FormData)) {
         headers["Content-Type"] = "application/json";
         body = JSON.stringify(body);
     }
@@ -277,3 +277,29 @@ async function _wireProfileButton() {
 }
 
 document.addEventListener("DOMContentLoaded", _wireProfileButton);
+
+// Asama 15: kenar menusune "Kisiler" -- sablonlarin hicbirinde yok, 12 sablonu
+// degistirmek yerine Kullanicilar baglantisinin altina bir kopya eklenir
+// (kisiler.html'de baglanti sablonda zaten var, tekrar eklenmez).
+function _addPeopleNav() {
+    if (document.querySelector('a[href="kisiler.html"]')) return;
+    const link = document.querySelector('nav a[href="kullanicilar.html"]');
+    const li = link ? link.closest("li") : null;
+    if (!li) return;
+    const copy = li.cloneNode(true);
+    const a = copy.querySelector("a");
+    // Kullanicilar sayfasinda kopya "aktif" gorunmesin: pasif bir kardesin siniflari alinir.
+    const plain = [...document.querySelectorAll("nav a")].find((x) => x !== link && !x.classList.contains("border-secondary"));
+    if (plain) {
+        a.className = plain.className;
+        a.querySelector(".material-symbols-outlined").className = plain.querySelector(".material-symbols-outlined").className;
+    }
+    a.href = "kisiler.html";
+    const icon = a.querySelector(".material-symbols-outlined");
+    icon.textContent = "face";
+    icon.dataset.icon = "face";
+    a.querySelector("span:last-child").textContent = "Kişiler";
+    li.insertAdjacentElement("afterend", copy);
+}
+
+document.addEventListener("DOMContentLoaded", _addPeopleNav);

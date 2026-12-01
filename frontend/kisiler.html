@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="tr"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Bilinen Kişiler - VADAP Kontrol Paneli</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;900&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    "colors": {
+                        "on-background": "#d8e3fb",
+                        "secondary-fixed-dim": "#adc6ff",
+                        "on-surface-variant": "#c6c6cd",
+                        "primary-fixed": "#dae2fd",
+                        "secondary-fixed": "#d8e2ff",
+                        "on-tertiary": "#213145",
+                        "surface-container": "#152031",
+                        "on-primary-fixed-variant": "#3f465c",
+                        "inverse-primary": "#565e74",
+                        "tertiary-fixed-dim": "#b7c8e1",
+                        "primary": "#bec6e0",
+                        "surface-container-low": "#111c2d",
+                        "inverse-surface": "#d8e3fb",
+                        "on-tertiary-fixed-variant": "#38485d",
+                        "tertiary-fixed": "#d3e4fe",
+                        "secondary": "#adc6ff",
+                        "surface-container-highest": "#2a3548",
+                        "tertiary-container": "#06182b",
+                        "secondary-container": "#0566d9",
+                        "on-primary-fixed": "#131b2e",
+                        "outline-variant": "#45464d",
+                        "on-tertiary-container": "#728299",
+                        "inverse-on-surface": "#263143",
+                        "surface-bright": "#2f3a4c",
+                        "on-error": "#690005",
+                        "surface-tint": "#bec6e0",
+                        "primary-container": "#0f172a",
+                        "on-secondary-container": "#e6ecff",
+                        "on-primary-container": "#798098",
+                        "on-secondary-fixed-variant": "#004395",
+                        "error-container": "#93000a",
+                        "surface": "#081425",
+                        "on-tertiary-fixed": "#0b1c30",
+                        "on-surface": "#d8e3fb",
+                        "error": "#ffb4ab",
+                        "on-error-container": "#ffdad6",
+                        "on-primary": "#283044",
+                        "surface-container-high": "#1f2a3c",
+                        "tertiary": "#b7c8e1",
+                        "surface-container-lowest": "#040e1f",
+                        "on-secondary-fixed": "#001a42",
+                        "surface-dim": "#081425",
+                        "outline": "#909097",
+                        "background": "#081425",
+                        "on-secondary": "#002e6a",
+                        "surface-variant": "#2a3548",
+                        "primary-fixed-dim": "#bec6e0"
+                    },
+                    "borderRadius": {
+                        "DEFAULT": "0.125rem",
+                        "lg": "0.25rem",
+                        "xl": "0.5rem",
+                        "full": "0.75rem"
+                    },
+                    "spacing": {
+                        "unit": "4px",
+                        "stack-md": "16px",
+                        "sidebar-width": "280px",
+                        "event-stream-width": "320px",
+                        "grid-gutter": "12px",
+                        "stack-sm": "8px",
+                        "container-padding": "24px"
+                    },
+                    "fontFamily": {
+                        "display-lg": ["Inter"],
+                        "body-sm": ["Inter"],
+                        "headline-md": ["Inter"],
+                        "body-md": ["Inter"],
+                        "data-mono": ["JetBrains Mono"],
+                        "label-caps": ["Inter"],
+                        "title-sm": ["Inter"]
+                    },
+                    "fontSize": {
+                        "display-lg": ["32px", { "lineHeight": "40px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+                        "body-sm": ["12px", { "lineHeight": "16px", "fontWeight": "400" }],
+                        "headline-md": ["24px", { "lineHeight": "32px", "fontWeight": "600" }],
+                        "body-md": ["14px", { "lineHeight": "20px", "fontWeight": "400" }],
+                        "data-mono": ["13px", { "lineHeight": "16px", "fontWeight": "500" }],
+                        "label-caps": ["11px", { "lineHeight": "16px", "letterSpacing": "0.05em", "fontWeight": "700" }],
+                        "title-sm": ["18px", { "lineHeight": "24px", "fontWeight": "600" }]
+                    }
+                }
+            }
+        }
+    </script>
+<style>
+        body { background-color: theme('colors.background'); color: theme('colors.on-background'); font-family: 'Inter', sans-serif; }
+        .material-symbols-outlined { font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24; }
+        .filled-icon { font-variation-settings: 'FILL' 1; }
+        
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: theme('colors.surface-container-low'); }
+        ::-webkit-scrollbar-thumb { background: theme('colors.surface-variant'); border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: theme('colors.outline'); }
+    </style>
+<!-- build_frontend: ikon fontu -->
+<style>
+.material-symbols-outlined {
+  font-family: 'Material Symbols Outlined';
+  font-weight: normal;
+  font-style: normal;
+  line-height: 1;
+  letter-spacing: normal;
+  text-transform: none;
+  display: inline-block;
+  white-space: nowrap;
+  word-wrap: normal;
+  direction: ltr;
+  -webkit-font-feature-settings: 'liga';
+  -webkit-font-smoothing: antialiased;
+}
+</style>
+<!-- /build_frontend -->
+</head>
+<body class="flex h-screen overflow-hidden antialiased">
+<!-- SideNavBar -->
+<nav class="flex flex-col h-screen fixed left-0 top-0 z-40 bg-surface-container dark:bg-surface-container w-sidebar-width border-r border-outline-variant dark:border-outline-variant">
+<div class="p-6 border-b border-outline-variant dark:border-outline-variant flex items-center gap-4">
+<div class="w-10 h-10 rounded-lg bg-primary-container flex items-center justify-center border border-outline-variant">
+<span class="material-symbols-outlined text-primary text-2xl filled-icon" data-icon="security" data-weight="fill">security</span>
+</div>
+<div>
+<h1 class="font-headline-md text-headline-md font-bold text-on-surface dark:text-on-surface tracking-tight">VADAP</h1>
+<p class="font-body-sm text-body-sm text-on-surface-variant dark:text-on-surface-variant">Anomali Tespit Sistemi</p>
+</div>
+</div>
+<div class="flex-1 overflow-y-auto py-4">
+<ul class="space-y-1">
+<li>
+<a class="flex items-center gap-3 font-body-md text-body-md text-on-surface-variant dark:text-on-surface-variant px-4 py-3 hover:bg-surface-container-highest dark:hover:bg-surface-container-highest transition-colors group" href="index.html">
+<span class="material-symbols-outlined text-xl group-hover:text-on-surface transition-colors" data-icon="videocam">videocam</span>
+<span>Canlı İzleme</span>
+</a>
+</li>
+<li>
+<a class="flex items-center gap-3 font-body-md text-body-md text-on-surface-variant dark:text-on-surface-variant px-4 py-3 hover:bg-surface-container-highest dark:hover:bg-surface-container-highest transition-colors group" href="olaylar.html">
+<span class="material-symbols-outlined text-xl group-hover:text-on-surface transition-colors" data-icon="notifications_active">notifications_active</span>
+<span>Olaylar</span>
+</a>
+</li>
+<li>
+<a class="flex items-center gap-3 font-body-md text-body-md text-on-surface-variant dark:text-on-surface-variant px-4 py-3 hover:bg-surface-container-highest dark:hover:bg-surface-container-highest transition-colors group" href="kameralar.html">
+<span class="material-symbols-outlined text-xl group-hover:text-on-surface transition-colors" data-icon="videocam_off">videocam_off</span>
+<span>Kameralar</span>
+</a>
+</li>
+<li>
+<a class="flex items-center gap-3 font-body-md text-body-md text-on-surface-variant dark:text-on-surface-variant px-4 py-3 hover:bg-surface-container-highest dark:hover:bg-surface-container-highest transition-colors group" href="bolgeler.html">
+<span class="material-symbols-outlined text-xl group-hover:text-on-surface transition-colors" data-icon="map">map</span>
+<span>Bölgeler</span>
+</a>
+</li>
+<li>
+<a class="flex items-center gap-3 font-body-md text-body-md text-on-surface-variant dark:text-on-surface-variant px-4 py-3 hover:bg-surface-container-highest dark:hover:bg-surface-container-highest transition-colors group" href="analitik.html">
+<span class="material-symbols-outlined text-xl group-hover:text-on-surface transition-colors" data-icon="analytics">analytics</span>
+<span>Analitik</span>
+</a>
+</li>
+<li>
+<a class="flex items-center gap-3 font-body-md text-body-md text-on-surface-variant dark:text-on-surface-variant px-4 py-3 hover:bg-surface-container-highest dark:hover:bg-surface-container-highest transition-colors group" href="sistem-sagligi.html">
+<span class="material-symbols-outlined text-xl group-hover:text-on-surface transition-colors" data-icon="health_and_safety">health_and_safety</span>
+<span>Sistem Sağlığı</span>
+</a>
+</li>
+<li>
+<a class="flex items-center gap-3 font-body-md text-body-md text-on-surface-variant dark:text-on-surface-variant px-4 py-3 hover:bg-surface-container-highest dark:hover:bg-surface-container-highest transition-colors group" href="kullanicilar.html">
+<span class="material-symbols-outlined text-xl group-hover:text-on-surface transition-colors" data-icon="group">group</span>
+<span>Kullanıcılar</span>
+</a>
+</li>
+<li>
+<a class="flex items-center gap-3 font-body-md text-body-md text-secondary dark:text-secondary font-bold border-l-2 border-secondary bg-surface-container-high px-4 py-3" href="kisiler.html">
+<span class="material-symbols-outlined text-xl filled-icon" data-icon="face" data-weight="fill">face</span>
+<span>Kişiler</span>
+</a>
+</li>
+<li>
+<a class="flex items-center gap-3 font-body-md text-body-md text-on-surface-variant dark:text-on-surface-variant px-4 py-3 hover:bg-surface-container-highest dark:hover:bg-surface-container-highest transition-colors group" href="denetim-kaydi.html">
+<span class="material-symbols-outlined text-xl group-hover:text-on-surface transition-colors" data-icon="history">history</span>
+<span>Denetim Kaydı</span>
+</a>
+</li>
+<li>
+<a class="flex items-center gap-3 font-body-md text-body-md text-on-surface-variant dark:text-on-surface-variant px-4 py-3 hover:bg-surface-container-highest dark:hover:bg-surface-container-highest transition-colors group" href="ayarlar.html">
+<span class="material-symbols-outlined text-xl group-hover:text-on-surface transition-colors" data-icon="settings">settings</span>
+<span>Ayarlar</span>
+</a>
+</li>
+</ul>
+</div>
+<div class="p-4 border-t border-outline-variant dark:border-outline-variant">
+<div class="text-xs text-on-surface-variant text-center font-data-mono">v2.4.1-stable</div>
+</div>
+</nav>
+<!-- Main Content Wrapper -->
+<div class="flex-1 flex flex-col ml-sidebar-width min-h-screen relative bg-background">
+<!-- TopAppBar -->
+<header class="flex justify-between items-center w-full px-container-padding h-16 sticky top-0 z-30 bg-surface dark:bg-surface border-b border-outline-variant dark:border-outline-variant shadow-none">
+<div class="flex items-center gap-4">
+<h2 class="font-headline-md text-headline-md font-black text-on-surface dark:text-on-surface tracking-tight">VADAP Kontrol Paneli</h2>
+<div class="h-6 w-px bg-outline-variant mx-2"></div>
+<div class="font-title-sm text-title-sm text-on-surface-variant">Bilinen Kişiler</div>
+</div>
+<div class="flex flex-1 max-w-md mx-8">
+<div class="relative w-full">
+<div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+<span class="material-symbols-outlined text-on-surface-variant text-lg" data-icon="search">search</span>
+</div>
+<input class="w-full bg-surface-container-high border border-outline-variant rounded-lg pl-10 pr-4 py-2 font-body-sm text-on-surface placeholder-on-surface-variant focus:outline-none focus:border-secondary focus:ring-1 focus:ring-secondary transition-all" placeholder="Kullanıcı veya rol ara..." type="text"/>
+</div>
+</div>
+<div class="flex items-center gap-4">
+<button class="font-title-sm text-title-sm text-primary dark:text-primary hover:bg-surface-variant dark:hover:bg-surface-variant px-4 py-2 rounded border border-outline-variant transition-colors">
+                    Canlı İzle
+                </button>
+<button class="font-title-sm text-title-sm text-on-surface hover:bg-surface-variant dark:hover:bg-surface-variant px-4 py-2 rounded transition-colors">
+                    Alarm Geçmişi
+                </button>
+<div class="flex items-center gap-1 ml-4 border-l border-outline-variant pl-4">
+<button class="text-on-surface-variant hover:text-on-surface hover:bg-surface-variant dark:hover:bg-surface-variant rounded-full p-2 transition-colors" title="rss_feed">
+<span class="material-symbols-outlined" data-icon="rss_feed">rss_feed</span>
+</button>
+<button class="text-on-surface-variant hover:text-on-surface hover:bg-surface-variant dark:hover:bg-surface-variant rounded-full p-2 transition-colors relative" title="notifications">
+<span class="material-symbols-outlined" data-icon="notifications">notifications</span>
+<span class="absolute top-2 right-2 w-2 h-2 bg-error rounded-full animate-pulse"></span>
+</button>
+<button class="text-on-surface-variant hover:text-on-surface hover:bg-surface-variant dark:hover:bg-surface-variant rounded-full p-2 transition-colors" title="dark_mode">
+<span class="material-symbols-outlined" data-icon="dark_mode">dark_mode</span>
+</button>
+<button class="text-on-surface-variant hover:text-on-surface hover:bg-surface-variant dark:hover:bg-surface-variant rounded-full p-2 transition-colors ml-2" title="account_circle">
+<span class="material-symbols-outlined text-2xl" data-icon="account_circle">account_circle</span>
+</button>
+</div>
+</div>
+</header>
+<!-- Canvas -->
+<main class="flex-1 overflow-y-auto p-container-padding">
+<div class="mb-stack-md">
+<h3 class="font-title-sm text-title-sm text-on-surface">Bilinen Kişiler</h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-1">Kayıtlı kişiler için anomali bildirimi gönderilmez (düşme ve bölgede koşma hariç).</p>
+</div>
+<div class="grid grid-cols-1 xl:grid-cols-3 gap-grid-gutter mb-grid-gutter">
+<div class="xl:col-span-2 bg-surface-container rounded-xl border border-outline-variant overflow-hidden flex flex-col">
+<div class="p-4 border-b border-outline-variant bg-surface-container-low">
+<h4 class="font-label-caps text-label-caps text-on-surface-variant uppercase tracking-wider">Kayıtlı Kişiler</h4>
+</div>
+<div class="overflow-auto">
+<table class="w-full text-left border-collapse">
+<thead class="bg-surface-container-highest border-b border-outline-variant">
+<tr>
+<th class="py-2 px-4 font-label-caps text-label-caps text-on-surface-variant font-semibold">Ad</th>
+<th class="py-2 px-4 font-label-caps text-label-caps text-on-surface-variant font-semibold">Yüz Örneği</th>
+<th class="py-2 px-4 font-label-caps text-label-caps text-on-surface-variant font-semibold">Kayıt Tarihi</th>
+<th class="py-2 px-4 font-label-caps text-label-caps text-on-surface-variant font-semibold text-right">İşlemler</th>
+</tr>
+</thead>
+<tbody class="divide-y divide-outline-variant font-body-sm text-body-sm"></tbody>
+</table>
+</div>
+</div>
+<form id="personForm" class="bg-surface-container rounded-xl border border-outline-variant p-4 flex flex-col gap-4">
+<h4 class="font-label-caps text-label-caps text-on-surface-variant uppercase tracking-wider">Yeni Kişi Ekle</h4>
+<div class="flex flex-col gap-1">
+<label class="font-body-sm text-body-sm text-on-surface-variant" for="personName">Ad</label>
+<input id="personName" maxlength="80" required="" type="text" class="w-full bg-surface-container-lowest border border-outline-variant rounded px-3 py-2 font-body-sm text-body-sm text-on-surface focus:outline-none focus:border-secondary"/>
+</div>
+<div class="flex flex-col gap-1">
+<label class="font-body-sm text-body-sm text-on-surface-variant" for="personPhotos">Fotoğraf (1-5 adet, her birinde tek yüz)</label>
+<input id="personPhotos" accept="image/*" multiple="" required="" type="file" class="font-body-sm text-body-sm text-on-surface"/>
+</div>
+<label class="flex items-start gap-2 font-body-sm text-body-sm text-on-surface-variant">
+<input id="personConsent" type="checkbox" class="mt-1"/>
+<span>Bu kişi, yüz verisinin kayıt altına alınmasına açık rıza vermiştir.</span>
+</label>
+<p class="font-body-sm text-body-sm text-on-surface-variant">KVKK: yalnız yüz gömmesi saklanır, fotoğraf saklanmaz.</p>
+<p id="personError" class="font-body-sm text-body-sm text-error" hidden=""></p>
+<button id="personSubmit" type="submit" disabled="" class="px-4 py-2 rounded bg-secondary text-on-secondary font-title-sm text-title-sm disabled:opacity-50 disabled:cursor-not-allowed">Kişiyi Kaydet</button>
+</form>
+</div>
+</main>
+</div>
+<script src="js/app.js?v=3f8025b7" defer></script>
+<script src="js/kisiler.js?v=918f0e07" defer></script>
+</body></html>

@@ -35,6 +35,7 @@ PAGES = {
     "sistem_sa_l_vadap": "sistem-sagligi.html",
     "denetim_kayd_vadap": "denetim-kaydi.html",
     "girisekrani": "login.html",
+    "kisiler_vadap": "kisiler.html",
 }
 
 # kenar cubugu etiket metni -> gercek dosya (SS2). Sira onemli degil, hicbir

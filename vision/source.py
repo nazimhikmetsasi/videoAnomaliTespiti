@@ -58,6 +58,9 @@ class Frame:
     idx: int
     ts: float
     image: np.ndarray
+    # Yuz tanima icin kucultulmemis kare (Asama 15); yalniz `raw_every_sec`
+    # araliginda dolar, tampona GIRMEZ (4K'da bellek ayni kalir).
+    raw: np.ndarray | None = None
 
 
 def classify_source(source: str | int) -> str:
@@ -88,6 +91,7 @@ class VideoSource:
         realtime: bool = False,
         hw_decode: bool = False,
         fit: tuple[int, int] | None = None,
+        raw_every_sec: float = 0.0,
     ) -> None:
         self.source = source
         self.source_type = classify_source(source)
@@ -117,6 +121,9 @@ class VideoSource:
         # Kareler (w, h) kutusundan buyukse yakalamada BIR kez kucultulur
         # (Asama 16b); None = bugunku davranis (eval/ betikleri buna guveniyor).
         self.fit = fit
+        # 0 = kapali. Aciksa en cok bu aralikta bir kareye ham kopya konur.
+        self.raw_every_sec = raw_every_sec
+        self._last_raw = -1e18
         # Donanimla cozme: canli kaynakta (webcam haric) ve dosyada denenir.
         # hw_accel son acilistaki cv2 degeri (0 = yazilim), hw_note okunur ad.
         self.hw_decode = hw_decode and self.source_type != "webcam"
@@ -204,6 +211,8 @@ class VideoSource:
     def _buffer_copy(self, frame: Frame) -> Frame:
         """Tampona giden kopya: genisligi BUFFER_MAX_W'yi asmaz. `fit` acikken
         kare zaten kucuk gelir, bu yol atlanir."""
+        if getattr(frame, "raw", None) is not None:
+            frame = dataclasses.replace(frame, raw=None)
         if frame.image is None:
             return frame
         height, width = frame.image.shape[:2]
@@ -337,6 +346,12 @@ class VideoSource:
                 backoff = min(backoff * 2, self.reconnect_max_sec)
                 continue
 
+            raw = None
+            if self.raw_every_sec > 0 and image is not None:
+                now = time.perf_counter()
+                if now - self._last_raw >= self.raw_every_sec:
+                    self._last_raw = now
+                    raw = image          # kucultme yeni dizi uretir; kopya gerekmez
             if self.fit is not None and image is not None:
                 size = fit_size(image.shape[1], image.shape[0], *self.fit)
                 if size is not None:
@@ -357,7 +372,7 @@ class VideoSource:
                     self.pace_lag = max(self.pace_lag, -gecikme)
 
             self.frames_read += 1
-            self._publish(Frame(idx=idx, ts=time.time(), image=image))
+            self._publish(Frame(idx=idx, ts=time.time(), image=image, raw=raw))
             idx += 1
 
         if cap is not None:

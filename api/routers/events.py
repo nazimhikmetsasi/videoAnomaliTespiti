@@ -25,7 +25,7 @@ router = APIRouter()
 
 EXPORT_MAX_ROWS = 50_000
 CSV_HEADER = ["id", "kamera", "bolge", "tip", "onem", "karar_veren", "baslangic", "bitis",
-              "sure_sn", "guven", "durum", "dusme_sonucu", "iz",
+              "sure_sn", "guven", "durum", "dusme_sonucu", "iz", "kisiler",
               "dogrulama", "dogrulama_guven", "dogrulama_gerekce", "dogrulama_gorsel"]
 
 
@@ -36,6 +36,19 @@ def csv_safe(value: object) -> str:
         return ""
     text_ = str(value)
     return "'" + text_ if text_[:1] in ("=", "+", "-", "@", "\t", "\r") else text_
+
+
+def persons_text(persons: list | None) -> str:
+    """Ornek: bilinen:Ali(0.62);taninmayan -- yalniz bilinen/belirsizde ad ve skor."""
+    out = []
+    for p in persons or []:
+        durum = str(p.get("durum", "")) if isinstance(p, dict) else ""
+        if durum == "taninmayan" or not p.get("ad"):
+            out.append(durum)
+        else:
+            skor = p.get("skor")
+            out.append(f"{durum}:{p['ad']}" + (f"({skor:.2f})" if isinstance(skor, (int, float)) else ""))
+    return ";".join(out)
 
 
 def _event_filters(camera_id, anomaly_type, status_, severity, decided_by, from_, to) -> list:
@@ -130,7 +143,7 @@ def export_events_csv(
             _local_iso(e.started_at), _local_iso(e.ended_at),
             "" if e.duration_ms is None else round(e.duration_ms / 1000, 1),
             e.confidence, csv_safe(e.status), csv_safe(e.fall_outcome),
-            ";".join(str(t) for t in (e.track_ids or [])),
+            ";".join(str(t) for t in (e.track_ids or [])), csv_safe(persons_text(e.persons)),
             csv_safe(e.verify_verdict), csv_safe(e.verify_conf),
             csv_safe(e.verify_reason), csv_safe(e.verify_image),
         ])

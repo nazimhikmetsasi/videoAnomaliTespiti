@@ -9,7 +9,8 @@ from __future__ import annotations
 
 import datetime
 
-from sqlalchemy import ARRAY, BigInteger, Boolean, DateTime, Float, ForeignKey, Integer, Numeric, String, Text, Time, func
+from sqlalchemy import (ARRAY, BigInteger, Boolean, CheckConstraint, DateTime, Float, ForeignKey, Integer,
+                        LargeBinary, Numeric, String, Text, Time, func)
 from sqlalchemy.dialects.postgresql import INET, JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -93,6 +94,8 @@ class DetectionSettings(Base):
     tcn_min_conf: Mapped[float] = mapped_column(Numeric(3, 2, asdecimal=False))
     # Kur/Birak: False = Evde (bildirim yok), True = Koruma (alarm).
     armed: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Asama 15: True = yalniz kritik tipler (FALL, RUN_ZONE) bildirim uretir.
+    critical_only: Mapped[bool] = mapped_column(Boolean, default=False)
     updated_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     updated_at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
@@ -121,6 +124,8 @@ class Event(Base):
     verify_conf: Mapped[float | None] = mapped_column(Float)
     verify_reason: Mapped[str | None] = mapped_column(Text)
     verify_image: Mapped[str | None] = mapped_column(String(5))      # kirp / tam
+    # Asama 15: izlerin kimlik durumu [{track_id, durum, kisi_id, ad, skor, yuz_px, ornek}]
+    persons: Mapped[list | None] = mapped_column(JSONB)
     status: Mapped[str] = mapped_column(String(20), default="new")
     acked_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     acked_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True))
@@ -146,6 +151,7 @@ class Evidence(Base):
     clip_path: Mapped[str | None] = mapped_column(Text)
     clip_truncated: Mapped[bool] = mapped_column(Boolean, default=False)
     mongo_ref: Mapped[str | None] = mapped_column(String(24))
+    persons: Mapped[list | None] = mapped_column(JSONB)
     # server_default: ORM unset birakinca DB'nin kendi DEFAULT now()'i uygulanir
     # (server_default olmadan SQLAlchemy acikca NULL gonderir, NOT NULL'i kirar).
     created_at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
@@ -175,4 +181,27 @@ class AuditLog(Base):
     ip: Mapped[str | None] = mapped_column(INET)
     # server_default: ORM unset birakinca DB'nin kendi DEFAULT now()'i uygulanir
     # (server_default olmadan SQLAlchemy acikca NULL gonderir, NOT NULL'i kirar).
+    created_at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class KnownPerson(Base):
+    """Bilinen kisi (Asama 15). Riza yoksa kayit yok; fotograf saklanmaz."""
+
+    __tablename__ = "known_persons"
+    __table_args__ = (CheckConstraint("consent"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(80))
+    consent: Mapped[bool] = mapped_column(Boolean)
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class FaceEmbedding(Base):
+    __tablename__ = "face_embeddings"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    person_id: Mapped[int] = mapped_column(ForeignKey("known_persons.id", ondelete="CASCADE"))
+    embedding: Mapped[bytes] = mapped_column(LargeBinary)           # 128 x float32, L2 normalize
+    face_px: Mapped[int] = mapped_column(Integer)
     created_at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

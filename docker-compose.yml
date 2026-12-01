@@ -199,6 +199,8 @@ services:
       KAFKA_BOOTSTRAP: kafka:29092
       STORAGE_DIR: /storage
       FRONTEND_DIR: /frontend
+      FACE_DET_MODEL: /models/face_detection_yunet_2023mar.onnx
+      FACE_REC_MODEL: /models/face_recognition_sface_2021dec.onnx
     ports:
       - "${API_PORT:-8000}:8000"
     volumes:
@@ -207,6 +209,8 @@ services:
       - ./storage:/storage:ro
       # Panel (Asama 8): scripts/build_frontend.py'nin uretimi, api salt-okunur sunar.
       - ./frontend:/frontend:ro
+      # Asama 15: yuz modelleri (scripts/fetch_models.py), salt okunur.
+      - ./models:/models:ro
     command: uvicorn api.main:app --host 0.0.0.0 --port 8000
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8000/health')"]

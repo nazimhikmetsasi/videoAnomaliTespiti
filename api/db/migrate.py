@@ -76,6 +76,40 @@ MIGRATIONS: list[tuple[str, str]] = [
         "ALTER TABLE events ADD CONSTRAINT events_verify_verdict_check "
         "CHECK (verify_verdict IN ('evet', 'hayir', 'belirsiz', 'yok'))",
     ),
+    (
+        # Asama 15: bilinen kisi + kritik filtre. Varsayilan FALSE = davranis degismez.
+        "detection_settings.critical_only",
+        "ALTER TABLE detection_settings "
+        "ADD COLUMN IF NOT EXISTS critical_only BOOLEAN NOT NULL DEFAULT FALSE",
+    ),
+    (
+        "evidence.persons",
+        "ALTER TABLE evidence ADD COLUMN IF NOT EXISTS persons JSONB",
+    ),
+    (
+        "events.persons",
+        "ALTER TABLE events ADD COLUMN IF NOT EXISTS persons JSONB",
+    ),
+    (
+        "known_persons",
+        "CREATE TABLE IF NOT EXISTS known_persons ("
+        "id SERIAL PRIMARY KEY, name VARCHAR(80) NOT NULL, "
+        "consent BOOLEAN NOT NULL CHECK (consent), "
+        "created_by INT REFERENCES users(id) ON DELETE SET NULL, "
+        "created_at TIMESTAMPTZ NOT NULL DEFAULT now())",
+    ),
+    (
+        "face_embeddings",
+        "CREATE TABLE IF NOT EXISTS face_embeddings ("
+        "id SERIAL PRIMARY KEY, "
+        "person_id INT NOT NULL REFERENCES known_persons(id) ON DELETE CASCADE, "
+        "embedding BYTEA NOT NULL, face_px INT NOT NULL, "
+        "created_at TIMESTAMPTZ NOT NULL DEFAULT now())",
+    ),
+    (
+        "face_embeddings idx",
+        "CREATE INDEX IF NOT EXISTS idx_face_embeddings_person ON face_embeddings (person_id)",
+    ),
 ]
 
 

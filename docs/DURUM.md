@@ -5,11 +5,27 @@ dosya → `docs/YOL_HARITASI.md` (kalan işin sırası ve kabul ölçütleri) �
 başlanacak aşamanın plan dosyası. Aşama 0–12.6'nın ölçümleri ve bulguları
 `docs/DURUM_ARSIV.md`'de, mimari `docs/PLAN.md`'de.
 
-**Son güncelleme:** 2026-11-30
+**Son güncelleme:** 2026-12-01
 
 ---
 
 ## Şu an neredeyiz
+
+**Aşama 15 tamamlandı — mesafe taraması veri bekliyor** (2026-12-01).
+- Koruma modunda olaydaki herkes kayıtlı "bilinen" kişiyse bildirim
+  bastırılır. Düşme ve koşarak bölge ihlali hariç; onlar her zaman
+  bildirilir.
+- "Kritik filtre" açıkken yalnız bu iki tip bildirilir.
+- Yüz: OpenCV YuNet + SFace; yalnız gömme saklanır, fotoğraf saklanmaz,
+  rıza zorunlu.
+- Ölçüm:
+  - Tipik gözetim açısında yüzler 9–17 px, yani tanıma yalnız yakın
+    kamerada mümkün.
+  - Yüz 30 px ve üstüyse aynı kişi 0,30'da %96–100, 0,40'ta %75–84
+    tanınıyor.
+  - FPS'e ölçülebilir etkisi yok.
+
+Ayrıntı: "Aşama 15".
 
 **Aşama 14.5 tamamlandı — saha ölçümü veri bekliyor** (2026-11-30).
 Gemini, FALL / FIGHT / RUN olaylarını yüzleri bulanıklaştırılmış üç
@@ -166,7 +182,8 @@ değerlendirmeyle ölçülecek.
 | 14 | Saha kayıtları + TCN ince ayarı | 14A tamam (protokol, kayıt ve değerlendirme araçları); 14B kullanıcının kayıtlarını bekliyor |
 | 16 | Hız: CPU rekabeti, TensorRT FP16, 4K çözme | Tamamlandı — tam yığın 3 kamera 42,5–46,8 → 65,4–65,5 FPS; 4K `pace_lag` 0,07–0,11 sn |
 | 14.5 | Gemini ile olay doğrulaması | Kod + pilot ön ölçüm tamam; saha kayıtlarında iptal / kaçırma **veri bekliyor**; gizlilik kararı kullanıcıda |
-| 15, 17–19 | Yüz tanıma, kamera geometrisi, 24 sa koşu, tez | Planlandı (`docs/YOL_HARITASI.md`); sıra 15 → 17 → 14B → 18 → 19 |
+| 15 | Yüz tanıma, bilinen kişi, kritik filtre | Kod + mevcut kliplerle ölçüm tamam; FPS etkisi yok; mesafe taraması ve ReID **veri bekliyor** |
+| 17–19 | Kamera geometrisi, 24 sa koşu, tez | Planlandı (`docs/YOL_HARITASI.md`); sıra 17 → 14B → 18 → 19 |
 
 ---
 
@@ -1478,6 +1495,157 @@ Plan `docs/ASAMA14_5_PLAN.md`. Ham sonuçlar `logs/verify145.json` ve
 
 ---
 
+## Aşama 15 — Yüz tanıma, bilinen kişi ve Kur/Bırak (2026-12-01)
+
+Plan `docs/ASAMA15_PLAN.md`. Ham sonuçlar `logs/face15.json`,
+`logs/face15.log`, `logs/perf15.jsonl`, `logs/face15_e2e.log` (git dışı).
+
+### Kurallar (v1 `TEZ_KAPSAM.txt` Faz 2)
+
+| Mod | Olaydaki kişiler | Sonuç |
+|---|---|---|
+| Evde | — | bildirim yok (12.3'ten beri) |
+| Koruma | en az biri tanınmayan / belirsiz | bildirim |
+| Koruma | **hepsi bilinen** | bildirim bastırılır ("bilinen kisi") |
+| Koruma + kritik filtre | — | yalnız FALL / RUN_ZONE bildirilir ("kritik filtre") |
+
+- **Kritik tipler (FALL, RUN_ZONE) bilinen kişide de bildirilir:**
+  ailedeki birinin düşmesi tam bildirilmesi gereken olaydır.
+- Kişi bilgisi gelmediyse (kanıt yok, yüz yok) bildirim gider: belirsizlikte
+  gürültülü taraf seçildi.
+
+### Yazılanlar
+
+- **Model:** OpenCV YuNet (yüz bulma) + SFace (128 boyutlu gömme),
+  Apache 2.0; yeni Python paketi yok, iki ONNX (0,2 + 38,7 MB).
+  - InsightFace'in ağırlıkları ticari olmayan lisanslı; v1 planındaki Haar
+    ise küçük ve profil yüzde zayıf.
+  - **Tuzak:** OpenCV bu makinede ASCII olmayan yoldan ("Masaüstü") model
+    açamıyor. Görü modelleri bayt olarak yüklüyor; API kapsayıcıda
+    `/models`'ten okuyor.
+- `vision/source.py`: `Frame.raw`. Yüz tanıma açıkken 0,5 sn'de bir
+  küçültülmemiş kare taşınır (16'nın tek küçültmesi çözünürlüğü atıyordu);
+  tamponda ham kare yok.
+- `vision/face.py` (yeni):
+  - `FaceEngine`, `FaceTracker`: iz başına en iyi 5 gömme, kalite = yüz px
+    × keskinlik × cephe.
+  - Ayrı iş parçacığı, sınırlı kuyruk.
+  - Eşikler: `match` 0,40 ve üstü "bilinen", 0,30 ve üstü "belirsiz",
+    altı "tanınmayan"; 40 px'ten küçük yüz tanınmayan sayılır.
+- Görüde galeri 30 sn'de bir `GET /api/persons/embeddings`'ten çekilir.
+  Kanıta `persons` yazılır; `--faces` bayrağı yüz modelleri varsa
+  `run_pilot_cameras`'ta açılır.
+- **API:**
+  - Tablolar `known_persons` (rıza CHECK) ve `face_embeddings` (kişi
+    silinince CASCADE).
+  - `evidence.persons` ve `events.persons`.
+  - `detection_settings.critical_only`.
+  - `/api/persons` uçları: liste / kayıt (multipart, 1–5 fotoğraf, rıza
+    zorunlu, tek yüz, ≥ 80 px) / silme / gömmeler.
+  - Fotoğraf saklanmaz; kayıt ve silme `audit_log`'a.
+- **Bildirim:** `suppress_reason`, Kur/Bırak'tan sonra ve 14.5
+  doğrulamasından önce çalışır (bastırılacak olay için Gemini kotası
+  harcanmaz). Kişi bilgisi bekleme döngüsü yalnız kayıtlı kişi varken
+  çalışır; yoksa her bildirim 5 sn gecikirdi.
+- **Panel:** "Kişiler" sayfası (KVKK notu, rıza kutusu); Ayarlar'da
+  "Kritik filtre"; olay ayrıntısında "Kişiler" satırı (`textContent`).
+  CSV'ye `kisiler` sütunu.
+- **Testler:** `test_asama15_yuz.py` (26), `_kisi.py` (23), `_olcum.py`
+  (5).
+
+### Mevcut kliplerle ölçüm
+
+**1. Yüz bulunabilirliği** (`eval/face_eval.py --every 5`, 5 karede bir):
+
+| veri | klip | örneklenen kare | yüzlü kare | yüz px min / medyan / p90 |
+|---|---|---|---|---|
+| pilot | 6 | 716 | 140 | 10 / 55 / 157 |
+| BIT-Interaction (640x480) | 60 | 779 | 144 | 9 / 11 / 16 |
+| CASIA (320x240) | 10 | 397 | 0 | — |
+| URFD | 10 | 376 | 42 | 11 / 14 / 17 |
+
+**Tipik gözetim açısında yüz 9–17 px**, 40 px kapısının çok altında: yüz
+tanıma yalnız yakın kamerada (kapı girişi gibi) işe yarar. Uzak kamerada
+herkes "tanınmayan" olur ve bildirim gider. v1'in "uzak yüzde tanıma
+düşer" sınırının sayısı budur.
+
+**2. Doğal boyutta kosinüs** (yüz ≥ 40 px):
+- Aynı kişi: 310 çift, medyan 0,435, p5 0,220.
+- Farklı kişi: 300 çift, p95 0,142, p99 0,197, en yüksek 0,225.
+- **Farklı kişi çiftleri yalnız 2–3 oyuncudan** (`fall_01`, `mixed_01`);
+  BIT'te aynı karedeki iki kişi var ama yüzleri 16 px.
+
+**3. Boyut taraması** (doğal yüz ≥ 60 px küçültülerek, 57 sorgu; yalnız
+aynı kişi):
+
+| yüz px | yüz bulma | 0,40'ta doğru tanıma | 0,30'da |
+|---|---|---|---|
+| 20 | 0,25 | 0,36 | 0,79 |
+| 30 | 0,65 | 0,76 | 1,00 |
+| 40 | 0,86 | 0,76 | 0,96 |
+| 50 | 0,88 | 0,80 | 0,98 |
+| 60 | 0,96 | 0,75 | 1,00 |
+| 80 | 0,96 | 0,84 | 1,00 |
+
+**Eşik değiştirilmedi** ("bilinen" 0,40, "belirsiz" 0,30):
+- Plan kuralı "bilinen" için en büyük (p99, 0,40) = 0,40 veriyor.
+- "Belirsiz" için kural p95 = 0,14 verirdi. Bu 2–3 kimlikten gelen bir
+  yüzdelik; "belirsiz" bildirimde tanınmayan gibi işlediği için yalnız
+  etiketi etkiler. 0,30'da bırakıldı (plandan sapma).
+- Yabancıyı bilinen saymak (bildirim bastırılır) tanıyamamaktan (bildirim
+  gider) pahalı; eşik bu yönde tutucu.
+
+**4. Uçtan uca duman** (tam yığın, worktree API 8011'de, kayıt +
+`fall_01, zone_01` görü):
+- API canlı veritabanında beklendiği gibi:
+  - rıza yok → 422;
+  - yüzsüz fotoğraf → 422;
+  - geçerli + yüzsüz → 201, 1 gömme;
+  - gömme ucu 128 boyut;
+  - silme → gömmeler 2 → 0;
+  - audit kayıt / silme satırları var.
+- Görü galeriyi çekti; 7 kanıtın 7'sinde `persons` yazıldı.
+- **Kayıtlı `fall_01` kişisi tanınmadı:** iz yüzleri 52–55 px, kayıt
+  fotoğrafıyla kosinüs 0,18–0,24, durum "tanınmayan".
+  - Kayıt videodan, hareket hâlindeki tek kareyle (81 px) yapıldı. Aynı
+    kişi dağılımının alt ucu (p5 0,22).
+  - 2 kat büyütülmüş karede YuNet yüzü hiç bulmadı (API ve görü).
+  - Sonuç: kayıt fotoğrafı iyi, cepheden ve büyük olmalı. Gerçek gönüllü
+    kaydıyla ölçülecek.
+- Duman bittikten sonra deneme kişileri silindi.
+
+**5. FPS etkisi** (3 kamera, tam yığın, TensorRT, `K0` kapalı / `K1` açık):
+
+| koşu | K0₁ | K1₁ | K1₂ | K0₂ |
+|---|---|---|---|---|
+| toplam FPS | 46,2 | 45,8 | 45,7 | 51,1 |
+| görü süreci CPU (çekirdek) | 1,23 | 1,26 | 1,26 | 1,22 |
+| dedektör ms | 9,5 | 9,6 | 9,5 | 8,5 |
+
+- Nöbetçi +%10,6: seri sınırda geçersiz. K0₂'de GPU daha yüksek saatte
+  (1665 MHz, diğerleri 1413–1560) ve dedektör 1 ms hızlı; dedektör yüz
+  hattından etkilenmez.
+- Temiz komşu çift K0₁ → K1₁: −0,4 FPS (−%0,9); CPU +0,03 çekirdek.
+- Yüz işi kuyruktan düşmedi (0).
+- Koşu başına ~360 deneme, %94'ünde yüz yok (`zone_01`, `police_run`).
+- **Ölçülebilir etkisi yok;** ikinci çift makine kaymasıyla karıştı.
+
+### Veri bekliyor (14B'den sonra)
+
+- Gönüllülerle 1–10 m mesafe taraması: yüz px → doğru eşleşme.
+- Yabancıyı bilinen sayma oranı ve gerçek eşik.
+- ReID aynı / farklı kişi dağılımı gerçek kamerada (ham kare kırpımı o
+  zaman eklenecek).
+
+### Sınırlar
+
+- Canlılık denetimi yok: basılı fotoğrafla "bilinen" görünmek mümkün.
+- Arkadan / profil / maskeli yüz → tanınmayan → bildirim gider.
+- Bastırma yolu canlıda koşmadı (kameralar "evde"); birim testleriyle
+  sınandı.
+
+---
+
 ## Bir sonraki adım
 
 **Sıra değişti (2026-11-30, kullanıcı kararı): saha çekimi (14B) en sona
@@ -1492,15 +1660,22 @@ gerektiren kabul maddeleri "veri bekliyor" diye işaretlenir:
 
 Gerekçe ve ayrıntı: `docs/YOL_HARITASI.md` (tablonun altı).
 
-**Aşama 16 ve 14.5 tamam; sıradaki 15 (yüz tanıma + ReID).** Commit
-sonrası ana dizinde:
-- TensorRT motorunu bir kez üret (aşağıda "Sistemi açmak").
-- `api` ve `consumer` imajlarını yeniden derle
-  (`docker compose up -d --build api consumer`). Göç API açılışında
-  uygulanır; yerel veritabanında zaten uygulandı.
+**Aşama 16, 14.5 ve 15 tamam; sıradaki 17 (kamera geometrisi).**
 
-**Kullanıcının kararı:** 14.5'in gizlilik varsayılanı (yüz bulanıklaştırma,
-ücretsiz katman) uygun mu, yoksa ücretli katman mı.
+Commit sonrası ana dizinde:
+- Yüz modelleri `models/`'de hazır (indirildi). Yeni kurulumda
+  `scripts/fetch_models.py` indirir.
+- **Tüm yığın** yeniden derlenir: `docker compose up -d --build`, servis
+  adı vermeden. `api` imajına `opencv-python-headless` girdi.
+  - Yalnız `api consumer` vermek Kafka'yı yeniden kurar ama konuları
+    oluşturan `kafka-init`'i koşmaz; Spark çöker (2026-12-01'de yaşandı).
+  - Göçler API açılışında uygulanır; yerel veritabanında zaten uygulandı.
+
+**Kullanıcının kararları:**
+- 14.5'in gizlilik varsayılanı (yüz bulanıklaştırma, ücretsiz katman) uygun
+  mu, yoksa ücretli katman mı.
+- Yüz tanıma için gönüllü kaydı ve rıza metni (KVKK). Panel rıza kutusu
+  olmadan kaydetmiyor; metnin hukuki yeterliliği ayrıca bakılmalı.
 
 **Aşama 14B — kullanıcının çekim oturumu (en sona alındı).** Sahne listesi:
 `python -m scripts.record_session --list` (ana dizinde, `venv`).
@@ -1670,6 +1845,11 @@ Panel `http://localhost:8000`, kullanıcı `admin`, şifre `.env`'deki
 | 2026-11-30 | Doğrulama görseli görü sürecinde, yüzler mozaikli | Bulanıksız kare dışarı çıkmaz; ücretsiz katmanda görüntüler sağlayıcıya kalır. Kullanıcı onayı bekliyor |
 | 2026-11-30 | Doğrulama kipi varsayılan `onem` (iptal yok) | Yol haritası: kaçırma ölçülmeden iptal açılmaz; pilotta kaçırma 0 ama küme küçük ve tekrarlı |
 | 2026-11-30 | Doğrulama görseli `kirp` | Pilotta `tam` ile aynı sonuç; kırpım küçük ve çevredeki kişileri dışarıda bırakır |
+| 2026-12-01 | Yüz modeli OpenCV YuNet + SFace | Apache 2.0, yeni paket yok; InsightFace ağırlıkları ticari olmayan, Haar küçük yüzde zayıf |
+| 2026-12-01 | Kritik tipler (FALL, RUN_ZONE) bilinen kişide de bildirilir | Ailedeki birinin düşmesi bildirilmesi gereken olay |
+| 2026-12-01 | Kişi bilgisi yoksa / belirsizse bildirim gider | Yanlış bastırma sessiz kaçırmadır; gürültülü taraf güvenli taraf |
+| 2026-12-01 | Yüz eşikleri 0,40 / 0,30 değişmedi | Farklı kişi çiftleri 2–3 oyuncudan; gerçek eşik gönüllü kaydını bekliyor |
+| 2026-12-01 | Fotoğraf saklanmaz, yalnız gömme; rıza zorunlu | KVKK: biyometrik veri; kişi silinince gömme CASCADE |
 | 2026-11-23 | WebSocket istemci sayacı `(tür, kamera)` başına | Tek süreç çoklu kamerada bir kamerayı izleyen istemci bütün kameralara her karede JPEG kodlatıyordu |
 | 2026-11-23 | Kamera kaynağı proje köküne göreli | Mutlak yol, proje taşınınca bütün dosya kameralarını açılmaz yaptı (13.1) |
 | 2026-11-23 | Önbellek etiketi CRLF → LF normalleştirilmiş içerikten | Aynı içerik farklı satır sonuyla farklı etiket veriyor, test paketi her koşuda izlenen HTML'leri değiştiriyordu |
@@ -1710,6 +1890,11 @@ Her maddenin yanında kapatılacağı aşama (`docs/YOL_HARITASI.md`).
 - **ReID kalabalık / kesişmeli sahnede ölçülmedi** (→ 15): pilot kliplerde
   `--no-reid` ID sayılarını değiştirmiyor; olay galerisi Aşama 11'de
   çalışmadı (F1 0.15)
+- **15 gönüllü kaydı ve gerçek mesafe taraması** (→ 14B, veri bekliyor):
+  yüz px → doğru eşleşme, yabancıyı bilinen sayma oranı, eşik; ReID
+  dağılımı gerçek kamerada
+- **15 rıza metni** (kullanıcı): paneldeki KVKK notunun hukuki
+  yeterliliği
 - **14.5 gizlilik kararı** (kullanıcı): yüz bulanıklaştırma + ücretsiz
   katman (varsayılan) mı, ücretli katman mı
 - **14.5 saha ölçümü** (→ 14B, veri bekliyor): iptal sonrası yanlış

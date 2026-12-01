@@ -88,6 +88,8 @@ CREATE TABLE detection_settings (
     -- yalnizca disari bildirim gitmez -- olay gecmisi eksilmez.
     -- Var olan kurulumlar icin ayni sutun api/db/migrate.py'de.
     armed            BOOLEAN      NOT NULL DEFAULT TRUE,
+    -- Asama 15: TRUE iken yalniz FALL / RUN_ZONE bildirim uretir (api/notify.py).
+    critical_only    BOOLEAN      NOT NULL DEFAULT FALSE,
     updated_by       INT          REFERENCES users(id) ON DELETE SET NULL,
     updated_at       TIMESTAMPTZ  NOT NULL DEFAULT now()
 );
@@ -129,6 +131,8 @@ CREATE TABLE events (
     verify_conf   REAL,
     verify_reason TEXT,
     verify_image  VARCHAR(5),
+    -- Asama 15: izlerin kimlik durumu (evidence.persons'tan gelir).
+    persons       JSONB,
     status       VARCHAR(20)  NOT NULL DEFAULT 'new'
                   CHECK (status IN ('new', 'acknowledged', 'false_positive', 'resolved')),
     acked_by      INT          REFERENCES users(id) ON DELETE SET NULL,
@@ -192,6 +196,7 @@ CREATE TABLE evidence (
     clip_path      TEXT,
     clip_truncated BOOLEAN NOT NULL DEFAULT FALSE,
     mongo_ref      VARCHAR(24),
+    persons        JSONB,
     created_at     TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
@@ -209,3 +214,23 @@ VALUES ('admin', crypt(:'admin_password', gen_salt('bf')), 'Sistem Yoneticisi', 
 -- Global varsayilan esik satiri (camera_id NULL). Bir kameraya ozel satir
 -- eklenirse o kamera icin bunun uzerine yazar.
 INSERT INTO detection_settings (camera_id) VALUES (NULL);
+
+-- ---------------------------------------------------- bilinen kisiler (Asama 15)
+-- Riza yoksa kayit yok; fotograf SAKLANMAZ, yalniz yuz gomlemesi tutulur.
+CREATE TABLE known_persons (
+    id         SERIAL PRIMARY KEY,
+    name       VARCHAR(80) NOT NULL,
+    consent    BOOLEAN NOT NULL CHECK (consent),
+    created_by INT REFERENCES users(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE face_embeddings (
+    id         SERIAL PRIMARY KEY,
+    person_id  INT NOT NULL REFERENCES known_persons(id) ON DELETE CASCADE,
+    embedding  BYTEA NOT NULL,                  -- 128 x float32, L2 normalize
+    face_px    INT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX idx_face_embeddings_person ON face_embeddings (person_id);

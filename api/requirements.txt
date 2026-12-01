@@ -7,3 +7,5 @@ pyjwt>=2.9
 python-multipart>=0.0.9   # OAuth2PasswordRequestForm form govdesi
 confluent-kafka>=2.5.0    # consumer; vision tarafiyla ayni istemci
 httpx>=0.27               # testler (TestClient zaten httpx istiyor)
+opencv-python-headless==5.0.0.93   # Asama 15: yuz gomlemesi (YuNet + SFace); goruyle ayni 5.0 hatti
+numpy>=1.26

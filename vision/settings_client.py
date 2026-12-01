@@ -21,7 +21,10 @@ import time
 import httpx
 import numpy as np
 
+from vision.face import gallery_from_api
 from vision.rules.engine import RuleEngine, Zone
+
+GALLERY_INTERVAL = 30.0
 
 # Yalnizca bu alanlar canli degisir; geri kalani (pose_conf, track_conf,
 # window_frames) yeniden baslatma ister (ASAMA5_PLAN.md SS7).
@@ -66,10 +69,16 @@ def _zones_signature(zones: list[Zone]) -> tuple:
 
 class SettingsClient:
     def __init__(self, base_url: str, camera_id: str, engine: RuleEngine,
-                 interval: float = 5.0, token: str | None = None) -> None:
+                 interval: float = 5.0, token: str | None = None,
+                 face_tracker=None) -> None:
         base = base_url.rstrip("/")
         self._url = f"{base}/api/settings/{camera_id}"
         self._zones_url = f"{base}/api/zones"
+        self._gallery_url = f"{base}/api/persons/embeddings"
+        self._face_tracker = face_tracker       # None = galeri yoklanmaz
+        self._gallery_next = 0.0
+        self.gallery_failures = 0               # 404/401 dahil, sessiz sayilir
+        self.gallery_loaded = 0
         self._camera_id = camera_id
         self._engine = engine
         self._interval = interval
@@ -125,6 +134,24 @@ class SettingsClient:
             self.last_error = str(exc)
             return
         self.apply_zones(items)
+        self._poll_gallery()
+
+    def _poll_gallery(self) -> None:
+        """Galeri 30 sn'de bir; ayri try (esik/bolge yoklamasini bozmaz). Hata
+        -> son galeri kalir (hic yoksa bos: herkes taninmayan, guvenli yon)."""
+        if self._face_tracker is None or time.monotonic() < self._gallery_next:
+            return
+        self._gallery_next = time.monotonic() + GALLERY_INTERVAL
+        try:
+            resp = self._http.get(self._gallery_url)
+            resp.raise_for_status()
+            items = resp.json()
+            if not isinstance(items, list):
+                raise ValueError("galeri yaniti liste degil")
+            self._face_tracker.set_gallery(gallery_from_api(items))
+            self.gallery_loaded += 1
+        except (httpx.HTTPError, ValueError, KeyError, TypeError):
+            self.gallery_failures += 1
 
     def apply(self, data: dict) -> bool:
         """Ayri fonksiyon: brokersiz/agsiz test edilebilir (SS11). API

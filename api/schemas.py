@@ -217,6 +217,8 @@ class SettingsIn(BaseModel):
     tcn_min_conf: float
     # Kur/Birak: False = Evde (bildirim yok), True = Koruma (alarm).
     armed: bool = True
+    # Asama 15: True = yalniz kritik tipler (FALL, RUN_ZONE) bildirim uretir.
+    critical_only: bool = False
 
 
 class SettingsPatch(BaseModel):
@@ -243,6 +245,7 @@ class SettingsPatch(BaseModel):
     spark_min_sec: dict[str, float] | None = None
     tcn_min_conf: float | None = None
     armed: bool | None = None
+    critical_only: bool | None = None
 
 
 # settings_client.py bu esikleri pipeline'i yeniden baslatmadan uygular;
@@ -281,6 +284,7 @@ class EventOut(BaseModel):
     verify_conf: float | None
     verify_reason: str | None
     verify_image: str | None
+    persons: list[dict[str, Any]] | None = None
     status: str
     acked_by: int | None
     acked_at: datetime.datetime | None
@@ -304,6 +308,9 @@ class EventStatusIn(BaseModel):
 
 
 # ------------------------------------------------------------------ evidence
+PERSON_STATES = ("bilinen", "belirsiz", "taninmayan")
+
+
 class EvidenceIn(BaseModel):
     """vision/ epizot kapanisinda gonderir (ASAMA6_PLAN.md SS8.1). camera_id
     metin -- Kafka govdesiyle ayni: sayisal id veya kamera adi olabilir."""
@@ -317,6 +324,19 @@ class EvidenceIn(BaseModel):
     clip_path: str | None = None
     clip_truncated: bool = False
     mongo_ref: str | None = None
+    # Asama 15: izlerin kimlik durumu; en cok 20 oge, durum enum'u zorunlu.
+    persons: list[dict[str, Any]] | None = None
+
+    @field_validator("persons")
+    @classmethod
+    def _check_persons(cls, v: list[dict[str, Any]] | None) -> list[dict[str, Any]] | None:
+        if v is not None:
+            if len(v) > 20:
+                raise ValueError("persons en cok 20 oge icerebilir")
+            for p in v:
+                if p.get("durum") not in PERSON_STATES:
+                    raise ValueError("persons[].durum bilinen/belirsiz/taninmayan olmali")
+        return v
 
 
 class EvidenceOut(BaseModel):
@@ -333,6 +353,7 @@ class EvidenceOut(BaseModel):
     clip_path: str | None
     clip_truncated: bool
     mongo_ref: str | None
+    persons: list[dict[str, Any]] | None = None
     created_at: datetime.datetime
 
 
@@ -379,3 +400,17 @@ class QualityRowOut(BaseModel):
 class QualityOut(BaseModel):
     items: list[QualityRowOut]
     note: str
+
+
+# ------------------------------------------------------------------ persons
+class PersonOut(BaseModel):
+    id: int
+    name: str
+    embedding_count: int
+    created_at: datetime.datetime
+
+
+class PersonEmbeddingsOut(BaseModel):
+    id: int
+    name: str
+    embeddings: list[list[float]]

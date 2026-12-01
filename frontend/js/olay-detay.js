@@ -288,6 +288,23 @@ function _fillReport(ev) {
     reportP.textContent = ev.llm_report_tr || "Rapor üretilmedi.";
 }
 
+// Asama 15: iz kimlikleri (events.persons). Sablonda karsiligi yok -- rapor
+// paragrafinin altina tek satir eklenir; kullanici verisi textContent ile basilir.
+function _fillPersons(ev) {
+    const reportP = document.querySelector("main p.font-body-md.text-body-md.text-on-surface-variant.leading-relaxed");
+    if (!reportP || !ev.persons || !ev.persons.length) return;
+    const parts = ev.persons.map((p) => {
+        if (p.durum === "bilinen" && p.ad) {
+            return p.ad + (typeof p.skor === "number" ? " (" + p.skor.toFixed(2) + ")" : "");
+        }
+        return p.durum === "belirsiz" ? "belirsiz" : "tanınmayan";
+    });
+    const line = document.createElement("p");
+    line.className = "font-body-sm text-body-sm text-on-surface-variant mt-2";
+    line.textContent = "Kişiler: " + parts.join(", ");
+    reportP.insertAdjacentElement("afterend", line);
+}
+
 async function _load() {
     const id = _params().get("id");
     if (!id) {
@@ -303,6 +320,7 @@ async function _load() {
     }
     _fillSummary(ev);
     _fillReport(ev);
+    _fillPersons(ev);
     _fillMeasured(ev);
     _clearMotionChart();
     _hideFakeOverlay();

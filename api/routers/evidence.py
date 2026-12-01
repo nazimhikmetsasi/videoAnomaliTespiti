@@ -79,6 +79,7 @@ def create_evidence(
         camera_id=camera_id, anomaly_type=body.anomaly_type, track_key=body.track_key,
         started_at=start_dt, ended_at=end_dt, frame_path=body.frame_path,
         clip_path=body.clip_path, clip_truncated=body.clip_truncated, mongo_ref=body.mongo_ref,
+        persons=body.persons,
     )
     db.add(row)
 
@@ -92,6 +93,8 @@ def create_evidence(
             event.clip_path = body.clip_path
         if body.mongo_ref:
             event.mongo_ref = body.mongo_ref
+        if body.persons:
+            event.persons = body.persons
         event_id = event.id   # commit sonrasi ORM nesnesi expire olur
         row.event_id = event_id
 

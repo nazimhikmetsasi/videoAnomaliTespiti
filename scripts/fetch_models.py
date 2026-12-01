@@ -12,6 +12,7 @@ Neler iniyor:
 - `yolo26s-reid.onnx` gorunum (ReID) agi — YOLO26 end2end oldugu icin
   dedektorun bedava govde oznitelikleri BoT-SORT'a baglanamiyor
 - `yolov8s-pose.pt`   ablation karsilastirmasi (tez tablosu)
+- YuNet + SFace       yuz tanima (`--faces`), ~0,2 + ~37 MB
 
 `--engine` ek olarak FP16 TensorRT motoru uretir (`pip install tensorrt-cu12`
 gerekir; motor makineye ve TensorRT surumune baglidir):
@@ -31,6 +32,16 @@ MODELS = (
     "yolo26s-reid.onnx",
     "yolov8s-pose.pt",
 )
+# Yuz tanima (Asama 15): opencv_zoo, Apache 2.0. Ultralytics'in indiricisi
+# bunlari bilmez, duz HTTP ile inerler.
+FACE_MODELS = {
+    "face_detection_yunet_2023mar.onnx":
+        "https://github.com/opencv/opencv_zoo/raw/main/models/face_detection_yunet/"
+        "face_detection_yunet_2023mar.onnx",
+    "face_recognition_sface_2021dec.onnx":
+        "https://github.com/opencv/opencv_zoo/raw/main/models/face_recognition_sface/"
+        "face_recognition_sface_2021dec.onnx",
+}
 MODELS_DIR = Path(__file__).resolve().parent.parent / "models"
 
 
@@ -79,11 +90,19 @@ def main(argv: list[str] | None = None) -> int:
         status = "[INDI]" if target.exists() else "[HATA]"
         print(f"  {status} {name}")
 
-    missing = [n for n in MODELS if not (MODELS_DIR / n).exists()]
+    import urllib.request
+    for name, url in FACE_MODELS.items():
+        target = MODELS_DIR / name
+        if not target.exists():
+            urllib.request.urlretrieve(url, target)
+        print(f"  [{'VAR' if target.exists() else 'HATA'}]  {name}")
+
+    missing = [n for n in (*MODELS, *FACE_MODELS) if not (MODELS_DIR / n).exists()]
     if missing:
         print(f"\n  inmeyen: {', '.join(missing)}")
         return 1
-    print(f"\n  {len(MODELS)}/{len(MODELS)} model hazir: {MODELS_DIR}")
+    total = len(MODELS) + len(FACE_MODELS)
+    print(f"\n  {total}/{total} model hazir: {MODELS_DIR}")
     if args.engine:
         engine = build_engine()
         print(f"  motor hazir: {engine} ({engine.stat().st_size / 1e6:.1f} MB)")
