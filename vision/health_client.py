@@ -37,6 +37,8 @@ class HealthClient:
 
         self._fps_actual = 0.0
         self._candidates: int | None = None
+        self._konum: str | None = None
+        self._konum_ncc: float | None = None
         self._infer_ms = 0.0
         self.sent = 0
         self.failures = 0
@@ -44,10 +46,12 @@ class HealthClient:
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
 
-    def note(self, fps: float, infer_ms: float, candidates: int | None = None) -> None:
+    def note(self, fps: float, infer_ms: float, candidates: int | None = None,
+             konum: str | None = None, konum_ncc: float | None = None) -> None:
         """run.py her karede besler; en son deger sonraki atimda kullanilir."""
         self._fps_actual, self._infer_ms = fps, infer_ms
         self._candidates = candidates
+        self._konum, self._konum_ncc = konum, konum_ncc     # koruma kapaliysa None
 
     def start(self) -> None:
         self._thread = threading.Thread(target=self._loop, name="health-client", daemon=True)
@@ -94,6 +98,7 @@ class HealthClient:
                 "infer_ms": self._infer_ms, "gpu_mem": gpu_mem,
                 "ws_port": self._ws_port,
                 "candidates": self._candidates,
+                "konum": self._konum, "konum_ncc": self._konum_ncc,
                 # ponytail: VideoSource kuyruk derinligini disari acmiyor (Asama 6
                 # kapsami disinda), dogrudan ic alana bakiliyor. Kamu API'si
                 # gerekirse `VideoSource.queue_depth` property'si eklenir.

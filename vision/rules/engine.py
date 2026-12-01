@@ -105,13 +105,29 @@ class RuleEngine:
         self._loiter = LoiterRule(self.zones, self.clock)
         self._direction = DirectionRule(self.zones, self.clock)
         self._fight = FightRule()
+        self._suspended = False
+
+    @property
+    def zones_suspended(self) -> bool:
+        return self._suspended
+
+    @zones_suspended.setter
+    def zones_suspended(self, value: bool) -> None:
+        """Kamera bolgelerin cizildigi gorunumde degilken (Asama 17) bolgeye /
+        konuma bagli kurallar uretilmez. Askiya gecerken oyalanma ve yon durumu
+        sifirlanir (set_zones ile ayni etki)."""
+        value = bool(value)
+        if value and not self._suspended:
+            self.set_zones(self.zones)
+        self._suspended = value
 
     def __call__(self, windows: dict[int, TrackWindow]) -> list[Candidate]:
         posed = {tid: w for tid, w in windows.items() if w.last.has_pose}
 
         candidates: list[Candidate] = []
-        for rule in (self._fall, self._run, self._zone, self._loiter,
-                     self._direction):
+        rules = (self._fall, self._run) if self._suspended else (
+            self._fall, self._run, self._zone, self._loiter, self._direction)
+        for rule in rules:
             for window in posed.values():
                 cand = rule.check(window, self.thresholds)
                 if cand is not None:

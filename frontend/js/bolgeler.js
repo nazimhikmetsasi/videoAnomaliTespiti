@@ -315,6 +315,7 @@ function _drawSvg() {
         const [px, py] = _toPx(arrowStart[0], arrowStart[1], info);
         html += '<circle class="fill-secondary stroke-white" cx="' + px + '" cy="' + py + '" r="4" stroke-width="2"></circle>';
     }
+    if (calibMode) html += _calibMarkup(info);
     svgEl.innerHTML = html;
 }
 
@@ -374,6 +375,12 @@ crosshairEl.addEventListener("click", (e) => {
     // 422 ile reddediyor, v1'de piksel koordinat gonderilince bolge
     // kadraj disina sessizce dusmustu (docs/DURUM.md).
     if (nx < 0 || nx > 1 || ny < 0 || ny > 1) return;
+    if (calibMode) {
+        if (calibImg.length < 4) calibImg.push([nx, ny]);
+        _renderCalib();
+        _drawSvg();
+        return;
+    }
     if (arrowMode) {
         if (!arrowStart) {
             arrowStart = [nx, ny];
@@ -517,6 +524,181 @@ deleteBtn.addEventListener("click", async () => {
     }
 });
 
+// ------------------------------------------------- hareketli kamera / zemin kalibrasyonu
+// Asama 17: kip ayri -- acikken tiklamalar bolge degil kalibrasyon noktasi koyar.
+// Noktalar bolgelerle ayni 0-1 (960x540 letterbox) uzayinda; X / Y metre.
+let geometry = { motion_guard: false, ground_calib: null };
+let calibMode = false;
+let calibImg = [];                 // [[x,y], ...] en fazla 4
+const calibWorld = [];             // [[xInput, yInput] x4]
+
+const geoBar = document.createElement("div");
+geoBar.className = "bg-surface border-x border-outline-variant px-3 py-2 flex flex-col gap-2";
+const geoRow = document.createElement("div");
+geoRow.className = "flex items-center gap-4 flex-wrap font-body-sm text-body-sm text-on-surface";
+const ptzLabel = document.createElement("label");
+ptzLabel.className = "flex items-center gap-2 cursor-pointer";
+const ptzCheckbox = document.createElement("input");
+ptzCheckbox.type = "checkbox";
+ptzLabel.append(ptzCheckbox, document.createTextNode("Hareketli kamera (PTZ)"));
+const calibBtn = document.createElement("button");
+calibBtn.type = "button";
+calibBtn.className = "px-3 py-1 rounded border border-outline-variant hover:bg-surface-container transition-colors";
+calibBtn.textContent = "Zemin kalibrasyonu";
+const calibInfo = document.createElement("span");
+calibInfo.className = "text-on-surface-variant";
+geoRow.append(ptzLabel, calibBtn, calibInfo);
+
+const calibPanel = document.createElement("div");
+calibPanel.className = "flex flex-col gap-1 font-body-sm text-body-sm";
+calibPanel.style.display = "none";
+const calibHint = document.createElement("p");
+calibHint.className = "text-on-surface-variant";
+calibPanel.appendChild(calibHint);
+const calibLabels = [];
+for (let i = 0; i < 4; i++) {
+    const row = document.createElement("div");
+    row.className = "flex items-center gap-2";
+    const lbl = document.createElement("span");
+    lbl.className = "font-data-mono w-40";
+    calibLabels.push(lbl);
+    const mk = (ph) => {
+        const inp = document.createElement("input");
+        inp.type = "number";
+        inp.step = "0.1";
+        inp.placeholder = ph;
+        inp.className = TIME_INPUT_CLASS;
+        inp.style.width = "7rem";
+        return inp;
+    };
+    const xi = mk("X (m)"), yi = mk("Y (m)");
+    calibWorld.push([xi, yi]);
+    row.append(lbl, xi, yi);
+    calibPanel.appendChild(row);
+}
+const BTN_CLS = "px-3 py-1 rounded border border-outline-variant hover:bg-surface-container transition-colors";
+const calibActions = document.createElement("div");
+calibActions.className = "flex gap-2";
+const calibSaveBtn = document.createElement("button");
+calibSaveBtn.type = "button";
+calibSaveBtn.className = BTN_CLS;
+calibSaveBtn.textContent = "Kalibrasyonu kaydet";
+const calibClearBtn = document.createElement("button");
+calibClearBtn.type = "button";
+calibClearBtn.className = BTN_CLS;
+calibClearBtn.textContent = "Noktaları temizle";
+const calibDelBtn = document.createElement("button");
+calibDelBtn.type = "button";
+calibDelBtn.className = BTN_CLS + " text-error";
+calibDelBtn.textContent = "Kalibrasyonu sil";
+calibActions.append(calibSaveBtn, calibClearBtn, calibDelBtn);
+calibPanel.appendChild(calibActions);
+geoBar.append(geoRow, calibPanel);
+canvasSection.insertBefore(geoBar, canvasWrap);
+
+function _renderCalib() {
+    calibHint.textContent = calibImg.length < 4
+        ? "Zeminde bilinen dört noktayı görüntüde tıklayın (" + calibImg.length + "/4), sonra metre cinsinden X / Y girin."
+        : "Dört nokta seçildi; X / Y değerlerini girip kaydedin.";
+    calibLabels.forEach((el, i) => {
+        el.textContent = "N" + (i + 1) + "  " + (calibImg[i] ? calibImg[i][0].toFixed(3) + ", " + calibImg[i][1].toFixed(3) : "—");
+    });
+    calibPanel.style.display = calibMode ? "" : "none";
+    calibBtn.style.fontWeight = calibMode ? "700" : "";
+    calibInfo.textContent = geometry.ground_calib ? "Kayıtlı kalibrasyon var" : "Kalibrasyon yok";
+}
+
+function _calibMarkup(info) {
+    let html = "";
+    calibImg.forEach(([x, y], i) => {
+        const [px, py] = _toPx(x, y, info);
+        html += '<circle class="fill-secondary stroke-white" cx="' + px + '" cy="' + py + '" r="5" stroke-width="2"></circle>' +
+            '<text class="font-data-mono fill-white font-bold" x="' + (px + 8) + '" y="' + (py - 8) + '">N' + (i + 1) + "</text>";
+    });
+    return html;
+}
+
+function _loadCalibInputs() {
+    const c = geometry.ground_calib;
+    calibImg = c ? c.img.map((p) => [p[0], p[1]]) : [];
+    calibWorld.forEach(([xi, yi], i) => {
+        xi.value = c ? String(c.world[i][0]) : "";
+        yi.value = c ? String(c.world[i][1]) : "";
+    });
+}
+
+async function _putGeometry(motionGuard, calib) {
+    const body = { motion_guard: motionGuard, ground_calib: calib };
+    geometry = await api("/api/cameras/" + selectedCameraId + "/geometry", { method: "PUT", body });
+}
+
+async function _loadGeometry() {
+    calibMode = false;
+    geometry = { motion_guard: false, ground_calib: null };
+    try {
+        geometry = await api("/api/cameras/" + selectedCameraId + "/geometry");
+    } catch (_e) {
+        // yetki yoksa varsayilan kalir; yazma zaten sunucuda reddedilir.
+    }
+    ptzCheckbox.checked = !!geometry.motion_guard;
+    _loadCalibInputs();
+    _renderCalib();
+    _drawSvg();
+}
+
+ptzCheckbox.addEventListener("change", async () => {
+    if (!selectedCameraId) return;
+    try {
+        await _putGeometry(ptzCheckbox.checked, geometry.ground_calib);
+    } catch (e) {
+        ptzCheckbox.checked = !ptzCheckbox.checked;
+        alert("Kaydedilemedi: " + e.message);
+    }
+});
+
+calibBtn.addEventListener("click", () => {
+    calibMode = !calibMode;
+    if (calibMode) { drawMode = false; arrowMode = false; arrowStart = null; _setDrawButtonState(); }
+    _renderCalib();
+    _drawSvg();
+});
+
+calibClearBtn.addEventListener("click", () => {
+    calibImg = [];
+    _renderCalib();
+    _drawSvg();
+});
+
+calibSaveBtn.addEventListener("click", async () => {
+    if (!selectedCameraId) return;
+    const world = calibWorld.map(([xi, yi]) => [parseFloat(xi.value), parseFloat(yi.value)]);
+    if (calibImg.length !== 4 || world.some((p) => !Number.isFinite(p[0]) || !Number.isFinite(p[1]))) {
+        alert("Dört nokta seçin ve her biri için X / Y metre değerlerini girin.");
+        return;
+    }
+    try {
+        await _putGeometry(ptzCheckbox.checked, { img: calibImg, world });
+        _loadCalibInputs();
+        _renderCalib();
+        _drawSvg();
+    } catch (e) {
+        alert("Kaydedilemedi: " + e.message);
+    }
+});
+
+calibDelBtn.addEventListener("click", async () => {
+    if (!selectedCameraId || !geometry.ground_calib) return;
+    if (!confirm("Zemin kalibrasyonu silinsin mi?")) return;
+    try {
+        await _putGeometry(ptzCheckbox.checked, null);
+        _loadCalibInputs();
+        _renderCalib();
+        _drawSvg();
+    } catch (e) {
+        alert("Silinemedi: " + e.message);
+    }
+});
+
 // -------------------------------------------------------------------- yukleme
 async function _loadZones() {
     if (!selectedCameraId) { zones = []; _drawSvg(); return; }
@@ -539,6 +721,7 @@ async function _selectCamera(cam) {
     camLabel.textContent = cam.name + " / " + cam.width + "x" + cam.height + " / " + cam.target_fps + "fps";
     _connectLive(cam);
     await _loadZones();
+    await _loadGeometry();
 }
 
 async function _init() {

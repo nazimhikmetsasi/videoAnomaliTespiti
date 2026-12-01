@@ -107,6 +107,15 @@ MIGRATIONS: list[tuple[str, str]] = [
         "created_at TIMESTAMPTZ NOT NULL DEFAULT now())",
     ),
     (
+        # Asama 17: hareketli kamera korumasi (varsayilan kapali) ve zemin kalibrasyonu.
+        "cameras.motion_guard",
+        "ALTER TABLE cameras ADD COLUMN IF NOT EXISTS motion_guard BOOLEAN NOT NULL DEFAULT FALSE",
+    ),
+    (
+        "cameras.ground_calib",
+        "ALTER TABLE cameras ADD COLUMN IF NOT EXISTS ground_calib JSONB",
+    ),
+    (
         "face_embeddings idx",
         "CREATE INDEX IF NOT EXISTS idx_face_embeddings_person ON face_embeddings (person_id)",
     ),

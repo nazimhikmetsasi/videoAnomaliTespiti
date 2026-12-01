@@ -17,6 +17,7 @@ import statistics
 
 from vision.rules.engine import Candidate, Thresholds
 from vision.stages.features import EPS, TrackWindow
+from vision.stages.ground import GROUND_SEC, RUN_MPS
 
 SPEED_SEC = 0.36     # yer degistirme kaniti penceresi; 25 FPS'te 10 kare
 MIN_HIT_RATIO = 0.6  # penceredeki karelerin esigi asmasi gereken orani; 25 FPS'te 6/10
@@ -41,19 +42,38 @@ class RunRule:
         # gait_median'i sisirebilir (olculen fall_01 5.34 sn: limb_speed 3.26).
         gait_median = (statistics.median(f.limb_speed for f in gait_window)
                        if gait_window is not None else 0.0)
-        if hits < math.ceil(MIN_HIT_RATIO * len(recent) - EPS) and gait_median < th.run_gait_speed:
+        ground_median = self._ground_median(window)
+        if (hits < math.ceil(MIN_HIT_RATIO * len(recent) - EPS)
+                and gait_median < th.run_gait_speed and ground_median is None):
             return None
 
         median = statistics.median(speeds)
         last = window.last
         score = max(median / th.run_norm_speed, gait_median / th.run_gait_speed)
+        metrics = {"norm_speed_median": median, "norm_speed_max": max(speeds),
+                   "limb_speed_median": gait_median}
+        if ground_median is not None:
+            score = max(score, ground_median / RUN_MPS)
+            metrics["ground_speed_median"] = ground_median
         return Candidate(
             anomaly_type="RUN",
             track_ids=[window.track_id],
             score=max(0.0, min(score, 1.0)),
             idx=last.idx,
             ts=last.ts,
-            metrics={"norm_speed_median": median, "norm_speed_max": max(speeds),
-                     "limb_speed_median": gait_median},
+            metrics=metrics,
             thresholds_used={"run_norm_speed": th.run_norm_speed, "run_gait_speed": th.run_gait_speed},
         )
+
+    @staticmethod
+    def _ground_median(window: TrackWindow) -> float | None:
+        """Uc. yol: zemin kalibrasyonu varsa metre/sn. Son GROUND_SEC karelerinin
+        >= %60'inda hiz RUN_MPS'i asmali; saglanirsa medyan, yoksa None."""
+        frames = window.covering(GROUND_SEC)
+        if frames is None:
+            return None
+        speeds = [f.ground_speed for f in frames]
+        fast = [s for s in speeds if s is not None and s >= RUN_MPS]
+        if len(fast) < math.ceil(MIN_HIT_RATIO * len(frames) - EPS):
+            return None
+        return statistics.median(fast)

@@ -12,7 +12,7 @@ from api.audit import write_audit
 from api.auth import current_user, require_role
 from api.db.models import Camera
 from api.db.postgres import get_db
-from api.schemas import CameraHeartbeatIn, CameraIn, CameraOut
+from api.schemas import CameraHeartbeatIn, CameraIn, CameraOut, GeometryIn, GeometryOut
 
 router = APIRouter()
 
@@ -45,6 +45,37 @@ def list_cameras(
     if is_active is not None:
         stmt = stmt.where(Camera.is_active == is_active)
     return list(db.scalars(stmt))
+
+
+def _geometry_cam(db: Session, raw: str) -> Camera:
+    resolved = resolve_camera_id(db, raw)
+    if resolved is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "kamera bulunamadi")
+    return _get_or_404(db, resolved)
+
+
+@router.get("/{camera_id}/geometry", response_model=GeometryOut)
+def get_geometry(
+    camera_id: str, db: Session = Depends(get_db),
+    _: dict = Depends(require_role("operator", "admin")),
+) -> GeometryOut:
+    # camera_id ad ya da sayisal id: vision kamerayi adiyla yoklar.
+    cam = _geometry_cam(db, camera_id)
+    return GeometryOut(motion_guard=bool(cam.motion_guard), ground_calib=cam.ground_calib)
+
+
+@router.put("/{camera_id}/geometry", response_model=GeometryOut)
+def put_geometry(
+    camera_id: str, body: GeometryIn, db: Session = Depends(get_db),
+    user: dict = Depends(require_role("admin")),
+) -> GeometryOut:
+    cam = _geometry_cam(db, camera_id)
+    cam.motion_guard = body.motion_guard
+    cam.ground_calib = body.ground_calib.model_dump() if body.ground_calib else None
+    write_audit(db, user_id=user["id"], action="update", entity="camera_geometry",
+                entity_id=cam.id, payload=body.model_dump())
+    db.commit()
+    return GeometryOut(motion_guard=cam.motion_guard, ground_calib=cam.ground_calib)
 
 
 @router.get("/{camera_id}", response_model=CameraOut)

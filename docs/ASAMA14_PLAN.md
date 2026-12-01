@@ -58,6 +58,19 @@ ve sonra pay içerir.
 
 Toplam ~35 dk kayıt, kurulumla ~1,5 sa.
 
+**Sonraki aşamaların ek istekleri (2026-12-01; 14B'ye kaydı):**
+
+- **17 — zemin kalibrasyonu:** çekimden önce zeminde dikdörtgen
+  oluşturan 4 nokta bantla işaretlenir. Kenarlar şerit metreyle ölçülür,
+  en az 3 x 4 m, yazılır. İşaretli tek bir kare kaydedilir. `kosu_derinlik`
+  ve `kosu_yanal` bu kurulumla çekilir; panelden (Bölgeler → Zemin
+  kalibrasyonu) noktalar girilip RUN duyarlılığı önce / sonra ölçülür.
+- **15 — yüz:** `yuz` sahnesi rıza veren gönüllülerle tekrarlanır. Her
+  gönüllüden ayrıca kayıt için cepheden, iyi ışıkta 2–3 fotoğraf alınır
+  (yüz ≥ 80 px). En az 3 kişi; yabancıyı "bilinen" sayma oranı için
+  gönüllüler birbirinin galerisine karşı sorgulanır.
+- **15 — ReID:** aynı kişinin kadrajdan çıkıp yeniden girdiği 2 sahne.
+
 ### 1.3 Çekim sırasında not
 
 - Kayıt aracı (§2) her dosya için etiket iskeletini yazar. Çekimde

@@ -71,6 +71,13 @@ function healthWsPort(cameraName) {
     return doc.ws_port;
 }
 
+// Kamera korumasi: kamera bolgelerin cizildigi gorunumun disindaysa true.
+function healthAway(cameraName) {
+    _ensureHealthPolling();
+    const doc = _healthByName[cameraName];
+    return !!doc && doc.konum === "disarida" && !(doc.age_sec != null && doc.age_sec > STALE_SEC);
+}
+
 // openReconnectingSocket'in urlFn'i icin hazir kapanis -- port cozumu HER
 // denemede burada yapilir (bagli/kopuk bilgisi acildiktan sonra degil,
 // tam da baglanma aninda taze olsun diye).

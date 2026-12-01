@@ -11,6 +11,20 @@ başlanacak aşamanın plan dosyası. Aşama 0–12.6'nın ölçümleri ve bulgu
 
 ## Şu an neredeyiz
 
+**Aşama 17 tamamlandı — derinlik koşusu veri bekliyor** (2026-12-01).
+- **Hareketli kamera koruması:** referans görünüme kişi maskeli benzerlik.
+  Kamera ev konumundan ayrılınca bölge kuralları askıya alınır. Yalnız
+  "hareketli kamera" işaretli kameralarda açık.
+- `zone_01`'de bölge adayları:
+  - dışarıdayken 444 → 37; kalan 37'nin hepsi hareketin ilk 1,5 sn'sinde
+    (koruma tepki süresi), sonrasında 0;
+  - ev konumunda değişmedi (229 / 49).
+- Sabit kameralarda koruma hiç tetiklenmedi.
+- **Zemin kalibrasyonu:** panelden 4 nokta; ayak noktasından m/s hız,
+  2,5 m/s üstü koşu. Gerçek ölçüm 14B kayıtlarını bekliyor.
+
+Ayrıntı: "Aşama 17".
+
 **Aşama 15 tamamlandı — mesafe taraması veri bekliyor** (2026-12-01).
 - Koruma modunda olaydaki herkes kayıtlı "bilinen" kişiyse bildirim
   bastırılır. Düşme ve koşarak bölge ihlali hariç; onlar her zaman
@@ -183,7 +197,8 @@ değerlendirmeyle ölçülecek.
 | 16 | Hız: CPU rekabeti, TensorRT FP16, 4K çözme | Tamamlandı — tam yığın 3 kamera 42,5–46,8 → 65,4–65,5 FPS; 4K `pace_lag` 0,07–0,11 sn |
 | 14.5 | Gemini ile olay doğrulaması | Kod + pilot ön ölçüm tamam; saha kayıtlarında iptal / kaçırma **veri bekliyor**; gizlilik kararı kullanıcıda |
 | 15 | Yüz tanıma, bilinen kişi, kritik filtre | Kod + mevcut kliplerle ölçüm tamam; FPS etkisi yok; mesafe taraması ve ReID **veri bekliyor** |
-| 17–19 | Kamera geometrisi, 24 sa koşu, tez | Planlandı (`docs/YOL_HARITASI.md`); sıra 17 → 14B → 18 → 19 |
+| 17 | Hareketli kamera koruması, zemin kalibrasyonu | Kod + `zone_01` ölçümü tamam; derinlik yönündeki koşu **veri bekliyor** |
+| 14B, 18, 19 | Saha çekimi (+ bekleyen ölçümler), 24 sa koşu, tez | Sırada: 14B (kullanıcının çekimi) → 18 → 19 |
 
 ---
 
@@ -1646,6 +1661,99 @@ aynı kişi):
 
 ---
 
+## Aşama 17 — Kamera geometrisi (2026-12-01)
+
+Plan `docs/ASAMA17_PLAN.md` (§0 ön inceleme). Ham sonuçlar
+`logs/geo17.json`, `logs/geo17.log` (git dışı).
+
+### Ön inceleme
+
+`zone_01` otomatik takipli bir PTZ kamera kaydı:
+- 0–22 sn: ev konumu.
+- ~23–51 sn: kişiyi izleyerek dışarı döner.
+- ~52 sn'de ev konumuna geri gelir.
+
+Soru "kamera dönüyor mu" değil, "bölgelerin çizildiği görünümde mi".
+Ardışık kare faz korelasyonu gece görüntüsünde ayırmadı: sabit kısım p95
+0,124, hareketli 0,120 genişlik/sn. Referansa kişi maskeli NCC ayırdı.
+Ayrıntı plan §0.
+
+### Yazılanlar
+
+- **`vision/stages/camera_guard.py`:**
+  - 64x36 gri, kişi kutuları maskeli, referansa NCC, 0,5 sn'de bir.
+  - Benzerlik < 0,5 kesintisiz 1 sn → "dışarıda"; ≥ 0,7 kesintisiz 1 sn →
+    "evde".
+  - Referans evdeyken yavaşça güncellenir (ışık kayması); bölgeler
+    değişince yeniden alınır.
+- **`RuleEngine.zones_suspended`:** dışarıdayken ZONE_VIOLATION,
+  LOITERING ve WRONG_DIRECTION üretilmez, RUN → RUN_ZONE yükseltmesi
+  yapılmaz. Geçişte oyalanma ve yön durumları sıfırlanır. FALL, RUN ve
+  FIGHT etkilenmez.
+- **Koruma yalnız `cameras.motion_guard` işaretli kamerada** (panelde
+  "Hareketli kamera (PTZ)") ya da `--camera-guard` ile.
+  - Sağlık belgesinde `konum` ve `konum_ncc`.
+  - Panelde "BÖLGELER ASKIDA" rozeti.
+- **`vision/stages/ground.py`:** 4 nokta homografi, ayak noktasının dünya
+  konumu, `ground_speed` (1 sn pencere).
+  - RUN'a üçüncü yol: son 1 sn'nin ≥ %60'ında ≥ 2,5 m/s.
+  - Kalibrasyon yoksa davranış birebir aynı.
+- **API:** `GET/PUT /api/cameras/{id}/geometry`. Doğrulama: 4 nokta,
+  doğrusal olmayan üçlüler, sonlu sayılar. Değişiklik `audit_log`'a.
+- **Panel:** Bölgeler sayfasında "Zemin kalibrasyonu" kipi (4 tıklama +
+  metre) ve PTZ anahtarı. Tarayıcıda denenmedi; kaynak ve derleme
+  testleri var.
+- **Testler:** `test_asama17_guard.py` (6), `_ground.py` (5), `_api.py`
+  (14), `_olcum.py` (7).
+- **Ölçüm aracı:** `eval/geometry_eval.py`.
+
+### Ölçüm (pilot klipler, TensorRT, TCN hakemli hat; koruma kapalı / açık)
+
+**Koruma zaman çizelgesi:**
+
+| klip | dışarıda (sn) | geçiş | en düşük NCC (saniye başına, kabaca) |
+|---|---|---|---|
+| `fall_01` (sabit) | 0 | 0 | 0,7 (düşme anı) |
+| `normal_01` (sabit) | 0 | 0 | 0,8 |
+| `police_run` (sabit) | 0 | 0 | 0,9 |
+| `run_01` (elde, takip) | 0 | 0 | 0,7 (yol / ağaç arka planı benzer kalıyor) |
+| `mixed_01` (takip + yakınlaşma) | 12,8 | 2 | 0,2 |
+| `zone_01` (PTZ) | 27,6 | 1 | 23–51 sn arası 0,2 ve altı |
+
+**`zone_01` bölümleri** (aday sayısı, koruma kapalı → açık):
+
+| bölüm | ZONE_VIOLATION | RUN_ZONE | LOITERING | RUN | bölge tipi toplam |
+|---|---|---|---|---|---|
+| ev₁ 0–23 sn | 227 → 227 | 2 → 2 | 0 → 0 | 26 → 26 | **229 → 229** |
+| dışarı 23–52 sn | 430 → 37 | 13 → 0 | 1 → 0 | 0 → 13 | **444 → 37** |
+| ev₂ 52 sn–son | 49 → 49 | 0 → 0 | 0 → 0 | 0 → 0 | **49 → 49** |
+
+- **Dışarıda kalan 37 aday 23,48–24,92 sn arasında:** hareketin ilk
+  ~1,5 sn'si, yani korumanın tepki süresi (1 sn kararlılık + 0,5 sn
+  örnekleme). 25 sn'den sonra bölge adayı 0.
+  - Yol haritasının "0" kabulü harfiyen sağlanmadı.
+  - Kararlılık şartı kısaltılmadı: kısa tutulursa sabit kamerada kişi
+    geçişi gibi anlık düşüşler bölgeleri susturabilir (`fall_01` düşme
+    anında 0,54'e iniyor).
+- Ev konumundaki sayılar birebir aynı.
+- Diğer kliplerde toplam aday birebir aynı. `mixed_01`'de bölge yok,
+  koruma "dışarıda" olsa da aday değişmedi.
+- **Dışarıdaki 13 RUN:** koruma kapalıyken RUN_ZONE'a yükseltiliyordu;
+  aynı 13 aday. 34,8–37,2 sn: PTZ kişiyi takip ediyor, kişi yürüyor.
+  Kameranın kendi hareketi görüntü hızını şişiriyor (açık soru).
+- **Maliyet:** `CameraGuard.update` ölçüm yapılan çağrıda medyan
+  0,46–1,09 ms, p95 ≤ 1,23 ms (saniyede 2 kez); diğer çağrılarda
+  0,002 ms.
+
+### Veri bekliyor
+
+- Derinlik yönündeki koşuda RUN duyarlılığı. Çekimde zemin bantla
+  işaretlenecek (`docs/ASAMA14_PLAN.md` §1.2 ek istekler).
+- Gece / gündüz geçişinde koruma davranışı (24 sa koşu, 18). Bu yüzden
+  koruma sabit kamerada kapalı.
+
+---
+
 ## Bir sonraki adım
 
 **Sıra değişti (2026-11-30, kullanıcı kararı): saha çekimi (14B) en sona
@@ -1660,7 +1768,11 @@ gerektiren kabul maddeleri "veri bekliyor" diye işaretlenir:
 
 Gerekçe ve ayrıntı: `docs/YOL_HARITASI.md` (tablonun altı).
 
-**Aşama 16, 14.5 ve 15 tamam; sıradaki 17 (kamera geometrisi).**
+**Aşama 16, 14.5, 15 ve 17 tamam. Kayıt gerektirmeyen işler bitti;
+sıradaki 14B (kullanıcının saha çekimi).** Çekime 15 ve 17'nin ek
+istekleri eklendi: işaretli zemin, gönüllü yüz fotoğrafları, yeniden
+giriş sahneleri (`docs/ASAMA14_PLAN.md` §1.2). Çekimden sonra bekleyen
+ölçümler toplu yapılır (14B + 14.5 + 15 + 17), sonra 18 ve 19.
 
 Commit sonrası ana dizinde:
 - Yüz modelleri `models/`'de hazır (indirildi). Yeni kurulumda
@@ -1850,6 +1962,10 @@ Panel `http://localhost:8000`, kullanıcı `admin`, şifre `.env`'deki
 | 2026-12-01 | Kişi bilgisi yoksa / belirsizse bildirim gider | Yanlış bastırma sessiz kaçırmadır; gürültülü taraf güvenli taraf |
 | 2026-12-01 | Yüz eşikleri 0,40 / 0,30 değişmedi | Farklı kişi çiftleri 2–3 oyuncudan; gerçek eşik gönüllü kaydını bekliyor |
 | 2026-12-01 | Fotoğraf saklanmaz, yalnız gömme; rıza zorunlu | KVKK: biyometrik veri; kişi silinince gömme CASCADE |
+| 2026-12-01 | Kamera koruması: referans görünüme kişi maskeli NCC | Ardışık kare faz korelasyonu gece PTZ görüntüsünde ayırmadı; maskesiz NCC büyük kişide düşüyordu |
+| 2026-12-01 | Koruma yalnız "hareketli kamera" işaretlilerde | Sabit kamerada kazancı yok; gece/gündüz geçişinde bölge alarmlarını susturma riski var |
+| 2026-12-01 | Koruma 1 sn kararlılık şartı kısaltılmadı | `zone_01`'de hareketin ilk 1,5 sn'sinde 37 bölge adayı kalıyor; eşik klibe uydurulmaz |
+| 2026-12-01 | Zemin hızı RUN'a üçüncü yol, 2,5 m/s | Hızlı yürüyüş ~1,5–2,0 m/s; kalibrasyon yoksa davranış aynı |
 | 2026-11-23 | WebSocket istemci sayacı `(tür, kamera)` başına | Tek süreç çoklu kamerada bir kamerayı izleyen istemci bütün kameralara her karede JPEG kodlatıyordu |
 | 2026-11-23 | Kamera kaynağı proje köküne göreli | Mutlak yol, proje taşınınca bütün dosya kameralarını açılmaz yaptı (13.1) |
 | 2026-11-23 | Önbellek etiketi CRLF → LF normalleştirilmiş içerikten | Aynı içerik farklı satır sonuyla farklı etiket veriyor, test paketi her koşuda izlenen HTML'leri değiştiriyordu |
@@ -1890,6 +2006,13 @@ Her maddenin yanında kapatılacağı aşama (`docs/YOL_HARITASI.md`).
 - **ReID kalabalık / kesişmeli sahnede ölçülmedi** (→ 15): pilot kliplerde
   `--no-reid` ID sayılarını değiştirmiyor; olay galerisi Aşama 11'de
   çalışmadı (F1 0.15)
+- **17 derinlik yönündeki koşu** (→ 14B, veri bekliyor): işaretli zemin +
+  `kosu_derinlik`; RUN duyarlılığı önce / sonra (`docs/ASAMA14_PLAN.md`
+  §1.2 ek istekler)
+- **Kamera hareketinin RUN'ı şişirmesi** (→ 18 öncesi karar): `zone_01`'de
+  PTZ kişiyi takip ederken 13 RUN adayı (34,8–37,2 sn, kişi yürüyor).
+  Koruma "dışarıda" iken RUN'ın görüntü hızı yolunu kapatmak bir seçenek;
+  ölçülmeden yapılmadı
 - **15 gönüllü kaydı ve gerçek mesafe taraması** (→ 14B, veri bekliyor):
   yüz px → doğru eşleşme, yabancıyı bilinen sayma oranı, eşik; ReID
   dağılımı gerçek kamerada

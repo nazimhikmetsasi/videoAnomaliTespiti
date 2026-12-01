@@ -119,6 +119,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--perf-threads", action="store_true",
                         help="kapanista is parcacigi basina CPU tablosu (Asama 16a)")
     parser.add_argument("--heartbeat-sec", type=float, default=5.0, help="0 = kapali (SS7)")
+    parser.add_argument("--camera-guard", action="store_true",
+                        help="hareketli kamera korumasi: gorunum degisince bolge kurallari "
+                             "askiya alinir (tum kameralar; yoksa kamera ayarindan gelir)")
     parser.add_argument("--faces", action="store_true",
                         help="yuz tanima (YuNet + SFace); modeller models/ altinda olmali")
     return parser.parse_args(argv)
@@ -272,6 +275,9 @@ def print_report(pipe: CameraPipeline, args, prefix: str = "") -> None:
               f"kuyruga alinan {pipe.publisher.queued}  basarisiz {pipe.publisher.failed}")
         if pipe.publisher.last_error:
             print(f"  kafka son hata        : {pipe.publisher.last_error}")
+    if pipe.guard_ever:
+        print(f"\n  kamera korumasi    : disarida {pipe.guard.away_sec:.0f} sn, "
+              f"gecis {pipe.guard.switches}")
     if pipe.settings_client is not None:
         print(f"\n  esik sicak yukleme    : {pipe.settings_client.applied} kez uygulandi, "
               f"{pipe.settings_client.failures} hata")

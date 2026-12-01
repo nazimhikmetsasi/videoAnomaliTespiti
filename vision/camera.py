@@ -32,6 +32,7 @@ from vision.rules.engine import Candidate, RuleEngine, Zone
 from vision.rules.zone import upgrade_run_in_zone
 from vision.rules.postfall import DECIDE_SEC, FallOutcome, PostFallMonitor
 from vision.settings_client import SettingsClient
+from vision.stages.camera_guard import CameraGuard
 from vision.source import Frame, VideoSource
 from vision.stages.features import FeatureEngine
 from vision.stages.preprocess import FRAME_H, FRAME_W, Preprocessor
@@ -173,6 +174,11 @@ class CameraPipeline:
         self.smoother = Smoother() if args.rules else None
         self.feature_engine = FeatureEngine() if args.rules else None
         self.rule_engine = None
+        self.guard = CameraGuard()
+        self.guard_polled = False      # API'den gelen motion_guard
+        self.guard_ever = False        # rapor satiri icin
+        self.last_tracks: list[Track] = []
+        self._zones_seen = None
         self.zones_stem = zones_stem or Path(str(source)).stem
         self._camera_id_override = camera_id
 
@@ -240,7 +246,7 @@ class CameraPipeline:
             self.settings_client = SettingsClient(
                 args.settings_url, self.camera_id, self.rule_engine,
                 interval=args.settings_interval, token=args.settings_token or None,
-                face_tracker=self.face_tracker)
+                face_tracker=self.face_tracker, geometry_cb=self._on_geometry)
             self.settings_client.start()
             print(f"  esik sicak yukleme: {args.settings_url} "
                   f"(camera_id={self.camera_id}, interval={args.settings_interval}s)")
@@ -267,6 +273,29 @@ class CameraPipeline:
                 ws_port=args.ws_port if opened else None)
             self.health_client.start()
             print(f"  kalp atisi: {args.settings_url} (interval={args.heartbeat_sec}s)")
+
+    @property
+    def guard_on(self) -> bool:
+        return bool(getattr(self.args, "camera_guard", False)) or self.guard_polled
+
+    def _on_geometry(self, motion_guard: bool, ground_calib: dict | None) -> None:
+        """Yoklama kanali (SettingsClient thread'i): bayrak ve zemin kalibrasyonu."""
+        self.guard_polled = bool(motion_guard)
+        if self.feature_engine is not None:
+            self.feature_engine.set_ground(ground_calib)
+
+    def _guard_step(self, image: np.ndarray, ts: float) -> None:
+        engine = self.rule_engine
+        if not self.guard_on:
+            engine.zones_suspended = False
+            return
+        self.guard_ever = True
+        if engine.zones is not self._zones_seen:    # bolgeler degisti: yeni referans
+            self._zones_seen = engine.zones
+            self.guard.reset()
+        # Bir onceki karenin izleri: bu karenin izleri henuz yok.
+        self.guard.update(image, [t.bbox for t in self.last_tracks], ts)
+        engine.zones_suspended = self.guard.away
 
     # -------------------------------------------------------------------- dongu
     def read(self, timeout: float = 2.0) -> Frame | None:
@@ -328,6 +357,7 @@ class CameraPipeline:
             t4 = time.perf_counter()
             tracks = self.smoother(tracks, ts)
             t5 = time.perf_counter()
+            self._guard_step(image, ts)
             windows = self.feature_engine(tracks, frame.idx, ts, image.shape[:2])
             candidates = self.rule_engine(windows)
             # Tum kameralar ayni duvar saatini kullanir: Spark su isareti ortak,
@@ -335,8 +365,9 @@ class CameraPipeline:
             # BIR kez okunur; nabiz da ayni degeri kullanir.
             now = self.clock()
             # Hakemden sonra: model RUN'i da kapsansin (plan SS3.3).
-            candidates = upgrade_run_in_zone(candidates, windows,
-                                             self.rule_engine.zones, now)
+            if not self.rule_engine.zones_suspended:
+                candidates = upgrade_run_in_zone(candidates, windows,
+                                                 self.rule_engine.zones, now)
             for cand in candidates:
                 cand.event_time = now
             self.candidates_total += len(candidates)
@@ -375,7 +406,10 @@ class CameraPipeline:
         if self.health_client is not None:
             self.health_client.note(
                 self.frames / (time.perf_counter() - self.started + 1e-9), infer_ms,
-                candidates=self.candidates_total)
+                candidates=self.candidates_total,
+                konum=self.guard.state if self.guard_on else None,
+                konum_ncc=(round(self.guard.last_ncc, 3)
+                           if self.guard_on and self.guard.last_ncc is not None else None))
 
         self.frames += 1
         self.per_frame_counts.append(len(tracks))

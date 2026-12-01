@@ -33,6 +33,8 @@ CREATE TABLE cameras (
     status       VARCHAR(20)  NOT NULL DEFAULT 'offline'
                  CHECK (status IN ('online', 'offline', 'error')),
     last_seen_at TIMESTAMPTZ,
+    motion_guard BOOLEAN      NOT NULL DEFAULT FALSE,   -- Asama 17: PTZ koruma
+    ground_calib JSONB,                                 -- Asama 17: {"img":[[x,y]x4],"world":[[X,Y]x4]}
     created_at   TIMESTAMPTZ  NOT NULL DEFAULT now()
 );
 

@@ -11,6 +11,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from vision.stages.ground import GROUND_SEC, GroundPlane
 from vision.stages.tracker import Track
 
 KP = {"nose": 0, "l_sho": 5, "r_sho": 6, "l_wri": 9, "r_wri": 10,
@@ -57,6 +58,7 @@ class FrameFeatures:
     # okumak tek kaynak birakir. Bedeli iz basina RETAIN_SEC x FPS x (17x3 + 4) float.
     bbox: np.ndarray | None = None        # xyxy, letterbox kare uzayinda
     keypoints: np.ndarray | None = None   # (17, 3) duzlestirilmis; poz yoksa None
+    ground_speed: float | None = None     # m/s; zemin kalibrasyonu yoksa / pencere dolmadiysa None
 
 class TrackWindow:
     """Tek izin son `retain_sec` saniyelik karesi."""
@@ -96,6 +98,13 @@ class FeatureEngine:
         self._windows: dict[int, TrackWindow] = {}
         self._kp_hist: dict[int, collections.deque[tuple[float, np.ndarray]]] = {}
         self._last_seen: dict[int, float] = {}
+        self._ground: GroundPlane | None = None
+        self._ground_hist: dict[int, collections.deque[tuple[float, np.ndarray]]] = {}
+
+    def set_ground(self, calib: dict | None) -> None:
+        """Zemin kalibrasyonu (None / gecersiz = kapali); hiz gecmisi sifirlanir."""
+        self._ground = GroundPlane.from_calib(calib) if calib else None
+        self._ground_hist.clear()
 
     def __call__(self, tracks: list[Track], idx: int, ts: float,
                  frame_shape: tuple[int, int]) -> dict[int, TrackWindow]:
@@ -105,7 +114,11 @@ class FeatureEngine:
         for track in tracks:
             window = self._windows.setdefault(
                 track.track_id, TrackWindow(track.track_id))
-            window.append(self._compute(track, window, idx, ts, h, w))
+            feat = self._compute(track, window, idx, ts, h, w)
+            ground = self._ground      # yoklama thread'i degistirebilir
+            if ground is not None:
+                feat.ground_speed = self._ground_speed(ground, track.track_id, feat.foot, ts)
+            window.append(feat)
             self._last_seen[track.track_id] = ts
             seen[track.track_id] = window
         self._cleanup(seen.keys(), ts)
@@ -162,6 +175,19 @@ class FeatureEngine:
             return 0.0, 0.0
         return abs(centroid[0] - old.centroid[0]) / dt / height, (centroid[1] - old.centroid[1]) / dt / height
 
+    def _ground_speed(self, ground: GroundPlane, track_id: int, foot: np.ndarray, ts: float) -> float | None:
+        """GROUND_SEC penceresinin basi ile sonu arasi dunya uzakligi / sure."""
+        hist = self._ground_hist.setdefault(track_id, collections.deque())
+        pos = ground.to_world(foot)
+        limit = ts - GROUND_SEC + EPS
+        old = next((h for h in reversed(hist) if h[0] <= limit), None)
+        hist.append((ts, pos))
+        while len(hist) >= 2 and hist[1][0] <= limit:
+            hist.popleft()
+        if old is None or ts - old[0] <= 0:
+            return None
+        return float(np.linalg.norm(pos - old[1])) / (ts - old[0])
+
     def _spine_angle(self, kp: np.ndarray) -> float:
         mid_hip = _avg_point(kp, (KP["l_hip"], KP["r_hip"]), self.kp_conf)
         mid_sho = _avg_point(kp, (KP["l_sho"], KP["r_sho"]), self.kp_conf)
@@ -202,3 +228,4 @@ class FeatureEngine:
             if ts - self._last_seen[track_id] > STALE_SEC + EPS:
                 del self._windows[track_id], self._last_seen[track_id]
                 self._kp_hist.pop(track_id, None)
+                self._ground_hist.pop(track_id, None)

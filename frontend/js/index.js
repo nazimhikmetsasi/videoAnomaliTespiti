@@ -60,6 +60,13 @@ function _makeLiveBox(cam) {
     canvas.className = "absolute inset-0 w-full h-full pointer-events-none";
     videoArea.appendChild(canvas);
 
+    // Asama 17: kamera bolgelerin cizildigi gorunumde degilse bolge kurallari askidadir.
+    const hold = document.createElement("span");
+    hold.className = "absolute top-2 left-2 px-2 py-0.5 rounded bg-error text-on-error font-label-caps text-label-caps";
+    hold.textContent = "BÖLGELER ASKIDA";
+    hold.style.display = "none";
+    videoArea.appendChild(hold);
+
     const offline = _offlineCenterTpl.cloneNode(true);
     offline.className += " absolute inset-0 justify-center";
     // "Son Görülme: 14:30" sablonun sahte saatiydi -- gercek deger yoksa
@@ -73,7 +80,7 @@ function _makeLiveBox(cam) {
     statusText.textContent = "BAĞLANTI YOK";
     dot.className = DOT_OFFLINE_CLASS;
 
-    box._vadap = { cam, dot, statusText, fpsSpan, videoArea, canvas, offline, lastMeta: null, alarmTimer: null };
+    box._vadap = { cam, dot, statusText, fpsSpan, videoArea, canvas, offline, hold, lastMeta: null, alarmTimer: null };
     return box;
 }
 
@@ -516,5 +523,12 @@ async function _load() {
     _renderGrid();
     _startAlerts();
 }
+
+setInterval(() => {
+    for (const box of GRID.children) {
+        const st = box._vadap;
+        if (st && st.hold) st.hold.style.display = healthAway(st.cam.name) ? "" : "none";
+    }
+}, 1000);
 
 _load();

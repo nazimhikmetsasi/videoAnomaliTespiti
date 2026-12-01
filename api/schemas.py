@@ -5,6 +5,7 @@ SQLAlchemy ORM nesnesinden dogrudan kurulur (ASAMA5_PLAN.md SS9).
 from __future__ import annotations
 
 import datetime
+import itertools
 import math
 from typing import Any, Literal
 
@@ -112,6 +113,9 @@ class CameraHealthOut(BaseModel):
     candidates_window: int | None = None
     events_window: int = 0
     stalled: bool = False
+    # Asama 17: kamera korumasi durumu ('evde' | 'disarida') ve referans benzerligi.
+    konum: str | None = None
+    konum_ncc: float | None = None
 
 
 # ------------------------------------------------------------------ cameras
@@ -134,6 +138,39 @@ class CameraOut(CameraIn):
     status: str
     last_seen_at: datetime.datetime | None = None
     created_at: datetime.datetime
+
+
+def _tri_area(a: list[float], b: list[float], c: list[float]) -> float:
+    return abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) / 2
+
+
+class GroundCalib(BaseModel):
+    img: list[list[float]]       # 4 nokta, 0-1 normalize (960x540 letterbox uzayi)
+    world: list[list[float]]     # 4 nokta, metre
+
+    @model_validator(mode="after")
+    def _check(self) -> "GroundCalib":
+        for ad, pts in (("img", self.img), ("world", self.world)):
+            if len(pts) != 4 or any(len(p) != 2 for p in pts):
+                raise ValueError(f"{ad}: tam 4 nokta [x, y] olmali")
+            if any(not math.isfinite(v) for p in pts for v in p):
+                raise ValueError(f"{ad}: sayilar sonlu olmali")
+        if any(not 0 <= v <= 1 for p in self.img for v in p):
+            raise ValueError("img: koordinatlar 0-1 araliginda olmali")
+        for ad, pts, esik in (("img", self.img, 1e-4), ("world", self.world, 1e-3)):
+            if any(_tri_area(*t) <= esik for t in itertools.combinations(pts, 3)):
+                raise ValueError(f"{ad}: herhangi uc nokta dogrusal olmamali")
+        return self
+
+
+class GeometryIn(BaseModel):
+    motion_guard: bool
+    ground_calib: GroundCalib | None = None
+
+
+class GeometryOut(BaseModel):
+    motion_guard: bool
+    ground_calib: dict | None = None
 
 
 class CameraHeartbeatIn(BaseModel):

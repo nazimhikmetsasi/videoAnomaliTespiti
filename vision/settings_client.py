@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import dataclasses
 import datetime
+import json
 import threading
 import time
 
@@ -70,11 +71,15 @@ def _zones_signature(zones: list[Zone]) -> tuple:
 class SettingsClient:
     def __init__(self, base_url: str, camera_id: str, engine: RuleEngine,
                  interval: float = 5.0, token: str | None = None,
-                 face_tracker=None) -> None:
+                 face_tracker=None, geometry_cb=None) -> None:
         base = base_url.rstrip("/")
         self._url = f"{base}/api/settings/{camera_id}"
         self._zones_url = f"{base}/api/zones"
         self._gallery_url = f"{base}/api/persons/embeddings"
+        self._geometry_url = f"{base}/api/cameras/{camera_id}/geometry"
+        self._geometry_cb = geometry_cb         # (motion_guard, ground_calib) -> None
+        self._geometry_sig: str | None = None
+        self.geometry_failures = 0              # 404 (eski API) dahil, sessiz sayilir
         self._face_tracker = face_tracker       # None = galeri yoklanmaz
         self._gallery_next = 0.0
         self.gallery_failures = 0               # 404/401 dahil, sessiz sayilir
@@ -132,9 +137,28 @@ class SettingsClient:
         except (httpx.HTTPError, ValueError) as exc:
             self.failures += 1
             self.last_error = str(exc)
+            self._poll_geometry()
             return
         self.apply_zones(items)
+        self._poll_geometry()
         self._poll_gallery()
+
+    def _poll_geometry(self) -> None:
+        """Ayri try; hata -> son deger kalir, esik/bolge yoklamasini bozmaz."""
+        if self._geometry_cb is None:
+            return
+        try:
+            resp = self._http.get(self._geometry_url)
+            resp.raise_for_status()
+            data = resp.json()
+            guard, calib = bool(data["motion_guard"]), data.get("ground_calib")
+            sig = json.dumps([guard, calib], sort_keys=True)
+        except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError):
+            self.geometry_failures += 1
+            return
+        if sig != self._geometry_sig:
+            self._geometry_sig = sig
+            self._geometry_cb(guard, calib)
 
     def _poll_gallery(self) -> None:
         """Galeri 30 sn'de bir; ayri try (esik/bolge yoklamasini bozmaz). Hata

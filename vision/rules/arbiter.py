@@ -85,6 +85,14 @@ class HybridArbiter:
     def zones(self):
         return self.engine.zones
 
+    @property
+    def zones_suspended(self) -> bool:
+        return self.engine.zones_suspended
+
+    @zones_suspended.setter
+    def zones_suspended(self, value: bool) -> None:
+        self.engine.zones_suspended = value
+
     def set_zones(self, zones) -> None:
         self.engine.set_zones(zones)
 

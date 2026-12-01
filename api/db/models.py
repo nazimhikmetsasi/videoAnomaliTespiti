@@ -49,6 +49,10 @@ class Camera(Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     status: Mapped[str] = mapped_column(String(20), default="offline")
     last_seen_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True))
+    # Asama 17: hareketli (PTZ) kamera korumasi ve zemin kalibrasyonu
+    # ({"img": [[x,y]x4], "world": [[X,Y]x4]}).
+    motion_guard: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    ground_calib: Mapped[dict | None] = mapped_column(JSONB)
     # server_default: ORM unset birakinca DB'nin kendi DEFAULT now()'i uygulanir
     # (server_default olmadan SQLAlchemy acikca NULL gonderir, NOT NULL'i kirar).
     created_at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
