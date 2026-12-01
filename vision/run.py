@@ -27,6 +27,7 @@ import argparse
 import os
 import statistics
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -113,6 +114,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                         help="toplam depo tavani; asilirsa en eski klipler silinir")
     parser.add_argument("--tick-sec", type=float, default=1.0,
                         help="Spark su isareti nabzi araligi, 0 = kapali (A/B olcumu)")
+    parser.add_argument("--hw-decode", action="store_true",
+                        help="dosya/RTSP kaynakta donanimla cozmeyi dene (acilmazsa yazilim)")
+    parser.add_argument("--perf-threads", action="store_true",
+                        help="kapanista is parcacigi basina CPU tablosu (Asama 16a)")
     parser.add_argument("--heartbeat-sec", type=float, default=5.0, help="0 = kapali (SS7)")
     return parser.parse_args(argv)
 
@@ -130,6 +135,47 @@ def choose_reid(requested: str, disabled: bool, native_feats: bool) -> tuple[str
                           "(dedektor end2end, bedava oznitelik yok)")
 
 
+def check_batch(n: int, max_batch: int) -> str | None:
+    """Kaynak sayisi dedektorun toplu boyutunu asarsa hata metni, yoksa None."""
+    if n > max_batch:
+        return (f"  HATA: {n} kaynak var, dedektor en cok {max_batch} karelik toplu "
+                f"cikarim destekliyor (motoru daha buyuk --batch ile yeniden uret)")
+    return None
+
+
+def thread_cpu_snapshot() -> dict[int, tuple[str, float]]:
+    """native_id -> (Python is parcacigi adi ya da "", kumulatif CPU sn)."""
+    import psutil
+    names = {t.native_id: t.name for t in threading.enumerate()}
+    return {t.id: (names.get(t.id, ""), t.user_time + t.system_time)
+            for t in psutil.Process().threads()}
+
+
+def thread_cpu_rows(before: dict[int, tuple[str, float]],
+                    after: dict[int, tuple[str, float]],
+                    elapsed: float) -> list[tuple[str, float, float]]:
+    """(ad, cpu sn, ortalama cekirdek). Ayni adlilar toplanir; adsizlar (CUDA,
+    ONNX Runtime, FFmpeg, librdkafka) "yerel (N adet)" tek satirinda, sonda."""
+    named: dict[str, float] = {}
+    native, n_native = 0.0, 0
+    for tid, (name, cpu) in after.items():
+        used = max(0.0, cpu - before.get(tid, ("", 0.0))[1])
+        if name:
+            named[name] = named.get(name, 0.0) + used
+        else:
+            native, n_native = native + used, n_native + 1
+    rows = [(n, c, c / max(elapsed, 1e-9)) for n, c in sorted(named.items(), key=lambda kv: -kv[1])]
+    if n_native:
+        rows.append((f"yerel ({n_native} adet)", native, native / max(elapsed, 1e-9)))
+    return rows
+
+
+def print_thread_table(before, after, elapsed: float) -> None:
+    print(f"\n  IS PARCACIGI CPU (--perf-threads, {elapsed:.1f} sn)")
+    for name, cpu, cores in thread_cpu_rows(before, after, elapsed):
+        print(f"    {name:<28} {cpu:>8.1f} {cores:>8.2f}")
+
+
 def print_report(pipe: CameraPipeline, args, prefix: str = "") -> None:
     """Tek kameranin raporu. Coklu kamerada `prefix` kamera adini tasir."""
     active_frames = sum(1 for c in pipe.per_frame_counts if c)
@@ -142,6 +188,9 @@ def print_report(pipe: CameraPipeline, args, prefix: str = "") -> None:
     print("=" * 62)
     print(f"  kare sayisi          : {pipe.frames}  ({pipe.elapsed:.1f} sn)")
     print(f"  gercek FPS           : {pipe.frames / pipe.elapsed:.1f}")
+    if getattr(pipe.source, "realtime", False):
+        print(f"  pace_lag             : {pipe.source.pace_lag:.2f} sn")
+    print(f"  donanimla cozme      : {pipe.source.hw_note}")
     print(f"  dusen kare (kaynak)  : {pipe.dropped}")
     # Gercek zamanli akitma tutturulamadiysa GURULTULU sekilde soyle: o
     # kosudan alinan uctan uca gecikme olcumu gecersizdir (sahne zamani
@@ -235,7 +284,8 @@ def print_report(pipe: CameraPipeline, args, prefix: str = "") -> None:
         print(f"\n  kanit                 : klip {ev.written_clips}  "
               f"kare {ev.written_frames}  "
               f"POST basarili {ev.posted}  basarisiz {ev.post_failed}  "
-              f"mongo hata {ev.mongo_failed}  kuyruktan dusen {ev.dropped}")
+              f"mongo hata {ev.mongo_failed}  kuyruktan dusen {ev.dropped}  "
+              f"dogrulama gorseli {ev.verify_images}")
         if ev.last_error:
             print(f"  kanit son hata        : {ev.last_error}")
     if pipe.health_client is not None:
@@ -255,6 +305,14 @@ def main(argv: list[str] | None = None) -> int:
 
     detector = PoseDetector(args.model, device=args.device, conf=args.conf,
                             imgsz=args.imgsz, reid_feats=not args.no_reid)
+    print(f"  dedektor: {args.model} "
+          f"({'tensorrt fp16' if detector.is_engine else 'pytorch fp16'})")
+    if detector.max_batch_note:
+        print(f"  {detector.max_batch_note}")
+    error = check_batch(len(sources), detector.max_batch)
+    if error:
+        print(error)
+        return 2
     reid_model, reid_note = choose_reid(args.reid_model, args.no_reid,
                                         detector.has_reid_feats)
     print(f"  ReID: {reid_note}")
@@ -295,6 +353,8 @@ def main(argv: list[str] | None = None) -> int:
                   + ("" if stream_server.opened else " (ACILAMADI)"))
 
     timeout = MULTI_READ_TIMEOUT if multi else 2.0
+    threads_before = thread_cpu_snapshot() if args.perf_threads else None
+    threads_t0 = time.perf_counter()
     writer = None
     stop = False
     infer_errors = 0
@@ -352,6 +412,10 @@ def main(argv: list[str] | None = None) -> int:
         if args.max_frames and all(p.frames >= args.max_frames for p in pipes):
             stop = True
 
+    # Anlik goruntu close()'tan ONCE: kapaninca is parcaciklari biter.
+    if threads_before is not None:
+        threads_after = thread_cpu_snapshot()
+        threads_elapsed = time.perf_counter() - threads_t0
     for pipe in pipes:
         pipe.close()
     if stream_server is not None:
@@ -376,6 +440,8 @@ def main(argv: list[str] | None = None) -> int:
         total = sum(p.frames / p.elapsed for p in pipes if p.frames)
         print(f"\n  TOPLAM: {len(pipes)} kamera, {total:.1f} FPS "
               f"(kamera basina ortalama {total / len(pipes):.1f})")
+    if threads_before is not None:
+        print_thread_table(threads_before, threads_after, threads_elapsed)
     if args.save:
         print(f"\n  video yazildi        : {args.save}")
     return 0

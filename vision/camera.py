@@ -175,7 +175,9 @@ class CameraPipeline:
         self._camera_id_override = camera_id
 
         self.source = VideoSource(source, loop=args.loop,
-                                  realtime=getattr(args, "realtime", False))
+                                  realtime=getattr(args, "realtime", False),
+                                  hw_decode=getattr(args, "hw_decode", False),
+                                  fit=(FRAME_W, FRAME_H))
         self.publisher: CandidatePublisher | None = None
         self.settings_client: SettingsClient | None = None
         self.evidence_writer: EvidenceWriter | None = None

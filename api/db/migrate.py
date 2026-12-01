@@ -59,6 +59,23 @@ MIGRATIONS: list[tuple[str, str]] = [
         "ALTER TABLE events ADD CONSTRAINT events_fall_outcome_check "
         "CHECK (fall_outcome IN ('down', 'recovered', 'unknown'))",
     ),
+    (
+        # Asama 14.5: Gemini gorsel dogrulamasi. NULL = dogrulanmadi.
+        "events.verify_*",
+        "ALTER TABLE events ADD COLUMN IF NOT EXISTS verify_verdict VARCHAR(10), "
+        "ADD COLUMN IF NOT EXISTS verify_conf REAL, "
+        "ADD COLUMN IF NOT EXISTS verify_reason TEXT, "
+        "ADD COLUMN IF NOT EXISTS verify_image VARCHAR(5)",
+    ),
+    (
+        "events.verify_verdict CHECK",
+        "ALTER TABLE events DROP CONSTRAINT IF EXISTS events_verify_verdict_check",
+    ),
+    (
+        "events.verify_verdict CHECK (yeni)",
+        "ALTER TABLE events ADD CONSTRAINT events_verify_verdict_check "
+        "CHECK (verify_verdict IN ('evet', 'hayir', 'belirsiz', 'yok'))",
+    ),
 ]
 
 

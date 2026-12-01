@@ -30,10 +30,12 @@ from stream.filters import session_passes
 from vision.rules.engine import Candidate
 from vision.source import Frame, VideoSource
 from vision.stages.tracker import Track
+from vision.verify_image import build_strips
 
 DEFAULT_MIN_HITS = 2               # stream/filters.py + init.sql spark_min_hits varsayilaniyla ayni
 CLIP_PAD_SEC = 5.0
-POSE_BUFFER_SEC = 20.0              # 300 karelik halka tampon (~12 sn) + iki yanda 5 sn pay
+VERIFY_WINDOW_SEC = 1.5             # dogrulama gorseli: en guclu an +-1,5 sn (OFFSETS_SEC +-1 + pay)
+POSE_BUFFER_SEC = 20.0             # 300 karelik halka tampon (~12 sn) + iki yanda 5 sn pay
 
 
 def default_mongo_url() -> str:
@@ -205,6 +207,10 @@ class _Job:
     frames: list[Frame]
     truncated: bool
     pose_samples: list[dict]
+    # Kameranin TUM izlerinin en guclu an cevresindeki ornekleri (`track_id`
+    # eklenmis): dogrulama gorselinde olayin disindaki kisilerin basi da
+    # bulaniklastirilir (ASAMA14_5_PLAN.md SS1).
+    all_samples: list[dict] = field(default_factory=list)
 
 
 class EvidenceWriter:
@@ -229,6 +235,9 @@ class EvidenceWriter:
         self.epoch_base = epoch_base
         self._api_base_url = api_base_url.rstrip("/") if api_base_url else ""
         self._headers = {"Authorization": f"Bearer {token}"} if token else {}
+        # Kalici istemci: modul duzeyi httpx.get her cagrida yeni SSL baglami
+        # kurar (~200 ms CPU, Asama 16'da olculdu); istemci bunu bir kez oder.
+        self._http = httpx.Client(headers=self._headers, timeout=5.0)
         self._mongo_url = mongo_url
         self._mongo = None
         # vision/retention.py Retention'i; None ise budama yapilmaz (birim
@@ -242,6 +251,8 @@ class EvidenceWriter:
         self.dropped = 0
         self.written_clips = 0
         self.written_frames = 0
+        self.verify_images = 0          # yazilan dogrulama gorseli cifti (_vk + _vt)
+        self.verify_image_failed = 0
         self.posted = 0
         self.post_failed = 0
         self.mongo_failed = 0
@@ -262,6 +273,7 @@ class EvidenceWriter:
             self._thread.join(timeout=30.0)
             if self._thread.is_alive():
                 self.last_error = "yazma kuyrugu 30 sn icinde bosalmadi, thread hala calisiyor"
+        self._http.close()
 
     def on_frame(self, camera_id: str, idx: int, ts: float, wall_ts: float,
                  tracks: list[Track], candidates: list[Candidate]) -> None:
@@ -306,7 +318,19 @@ class EvidenceWriter:
         frames, truncated = select_clip_frames(
             self.source.snapshot(), ep.wall_start, ep.wall_end)
         pose_samples = self._collect_pose(camera_id, ep)
-        self._enqueue(_Job(ep, frames, truncated, pose_samples))
+        self._enqueue(_Job(ep, frames, truncated, pose_samples,
+                           self._collect_all_tracks(camera_id, ep)))
+
+    def _collect_all_tracks(self, camera_id: str, ep: Episode) -> list[dict]:
+        """En guclu anin (sahne zamani `best.ts`) +-VERIFY_WINDOW_SEC'i icinde
+        kameranin tum izlerinin ornekleri; her ornege `track_id` eklenir."""
+        t = ep.best.ts
+        out: list[dict] = []
+        for (cam, track_id), buf in self._pose.items():
+            if cam == camera_id:
+                out.extend({**s, "track_id": track_id}
+                           for s in buf.slice(t - VERIFY_WINDOW_SEC, t + VERIFY_WINDOW_SEC))
+        return out
 
     def _collect_pose(self, camera_id: str, ep: Episode) -> list[dict]:
         lo, hi = ep.start_ts - CLIP_PAD_SEC, ep.end_ts + CLIP_PAD_SEC
@@ -379,6 +403,7 @@ class EvidenceWriter:
             path.parent.mkdir(parents=True, exist_ok=True)
             cv2.imwrite(str(path), best_frame.image, [cv2.IMWRITE_JPEG_QUALITY, 90])
             self.written_frames += 1
+            self._write_verify_images(job, frame_rel, best_frame)
 
         mongo_ref = self._write_pose_sequence(ep, job.pose_samples)
         self._post_evidence(ep, event_start, event_end, clip_rel, frame_rel,
@@ -392,6 +417,24 @@ class EvidenceWriter:
                 self._keeper.maybe_prune()
             except OSError as exc:
                 self.last_error = f"saklama budamasi: {exc}"
+
+    def _write_verify_images(self, job: _Job, frame_rel: str, best_frame: Frame) -> None:
+        """Bulanik dogrulama seridi (`<kok>_vk.jpg` kirpim, `<kok>_vt.jpg` tam).
+        Hata kaniti durdurmaz; olayin izine ait ornek yoksa dosya yazilmaz."""
+        ep = job.episode
+        try:
+            event_tracks = {int(t) for t in ep.track_key.split("-")}
+            strips = build_strips(job.frames, job.all_samples, event_tracks, ep.best_wall_ts)
+            if strips is None:
+                return
+            root = (self.storage_dir / frame_rel).with_suffix("")
+            for suffix, img in zip(("_vk", "_vt"), strips):
+                if not cv2.imwrite(f"{root}{suffix}.jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 85]):
+                    raise OSError(f"{root}{suffix}.jpg yazilamadi")
+            self.verify_images += 1
+        except Exception as exc:  # noqa: BLE001
+            self.verify_image_failed += 1
+            self.last_error = f"dogrulama gorseli: {type(exc).__name__}: {exc}"
 
     def _write_clip(self, path: Path, frames: list[Frame]) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -416,6 +459,9 @@ class EvidenceWriter:
                 "camera_id": ep.camera_id,
                 "track_id": ep.track_key,
                 "anomaly_type": ep.anomaly_type,
+                # En guclu anin sahne zamani: dogrulama gorselinin orta karesi
+                # bu ana yakindir; eval/verify_eval.py referansi bundan bulur.
+                "best_ts": float(ep.best.ts),
                 "fps": self.source.fps,
                 "frames": samples,
                 "normalization": {"origin": "mid_hip", "scale": "bbox_height"},
@@ -444,8 +490,7 @@ class EvidenceWriter:
             "clip_truncated": truncated, "mongo_ref": mongo_ref,
         }
         try:
-            resp = httpx.post(f"{self._api_base_url}/api/evidence", json=body,
-                               headers=self._headers, timeout=5.0)
+            resp = self._http.post(f"{self._api_base_url}/api/evidence", json=body)
             resp.raise_for_status()
             self.posted += 1
         except (httpx.HTTPError, ValueError) as exc:

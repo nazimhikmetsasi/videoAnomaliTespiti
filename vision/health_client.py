@@ -25,6 +25,9 @@ class HealthClient:
         self._source = source
         self._interval = interval
         self._headers = {"Authorization": f"Bearer {token}"} if token else {}
+        # Kalici istemci: modul duzeyi httpx.get her cagrida yeni SSL baglami
+        # kurar (~200 ms CPU, Asama 16'da olculdu); istemci bunu bir kez oder.
+        self._http = httpx.Client(headers=self._headers, timeout=5.0)
         self._mongo_url = mongo_url
         self._mongo = None
         # StreamServer gercekten acikken gercek port, kapaliyken None --
@@ -54,6 +57,7 @@ class HealthClient:
         self._stop.set()
         if self._thread is not None:
             self._thread.join(timeout=self._interval + 1.0)
+        self._http.close()
 
     def _loop(self) -> None:
         while not self._stop.is_set():
@@ -62,8 +66,7 @@ class HealthClient:
 
     def _beat_once(self) -> None:
         try:
-            resp = httpx.patch(self._url, json={"status": "online"},
-                                headers=self._headers, timeout=5.0)
+            resp = self._http.patch(self._url, json={"status": "online"})
             resp.raise_for_status()
             self.sent += 1
         except httpx.HTTPError as exc:

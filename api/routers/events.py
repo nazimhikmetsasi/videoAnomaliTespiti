@@ -25,7 +25,8 @@ router = APIRouter()
 
 EXPORT_MAX_ROWS = 50_000
 CSV_HEADER = ["id", "kamera", "bolge", "tip", "onem", "karar_veren", "baslangic", "bitis",
-              "sure_sn", "guven", "durum", "dusme_sonucu", "iz"]
+              "sure_sn", "guven", "durum", "dusme_sonucu", "iz",
+              "dogrulama", "dogrulama_guven", "dogrulama_gerekce", "dogrulama_gorsel"]
 
 
 def csv_safe(value: object) -> str:
@@ -130,6 +131,8 @@ def export_events_csv(
             "" if e.duration_ms is None else round(e.duration_ms / 1000, 1),
             e.confidence, csv_safe(e.status), csv_safe(e.fall_outcome),
             ";".join(str(t) for t in (e.track_ids or [])),
+            csv_safe(e.verify_verdict), csv_safe(e.verify_conf),
+            csv_safe(e.verify_reason), csv_safe(e.verify_image),
         ])
     stamp = datetime.datetime.now().astimezone().strftime("%Y%m%d_%H%M")
     headers = {"Content-Disposition": f'attachment; filename="olaylar_{stamp}.csv"'}

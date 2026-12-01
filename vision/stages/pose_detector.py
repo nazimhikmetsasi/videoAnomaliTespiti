@@ -23,6 +23,7 @@ ReID ozellikleri iki yoldan gelebilir:
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -33,6 +34,9 @@ from ultralytics.nn.modules.head import Detect
 DEFAULT_WEIGHTS = "models/yolo26s-pose.pt"
 QUANTIZE_FP16 = 16       # ultralytics 8.4'te half=True kullanimdan kalkti
 PERSON_CLASS = 0
+# Motorun toplu boyutu okunamazsa varsayim: scripts/fetch_models.py motoru
+# batch=6 ile uretir (kamera sayisi tavani).
+ENGINE_DEFAULT_BATCH = 6
 
 
 class PoseDetector:
@@ -53,15 +57,25 @@ class PoseDetector:
         self.imgsz = imgsz
         self.quantize = QUANTIZE_FP16 if fp16 else None
         self.reid_feats = reid_feats
+        # TensorRT motoru (.engine) FP16 gomulu uretilir; `quantize` gecilmez
+        # ve model bir nn.Module olmadigi icin `.to()` yoktur.
+        self.is_engine = Path(str(weights)).suffix.lower() == ".engine"
+        if self.is_engine:
+            self.quantize = None
+        self.max_batch = sys.maxsize
+        self.max_batch_note = ""
 
         path = Path(weights)
         self.model = YOLO(str(path) if path.exists() else str(weights))
-        self.model.to(device)
+        if not self.is_engine:
+            self.model.to(device)
 
         # Isinma cagrisi predictor'u yaratir (kanca ona takilir) ve CUDA
         # baslatma maliyetini olcum dongusunun disinda birakir.
         self._predict([np.zeros((540, 960, 3), dtype=np.uint8)])
         self._hook = None
+        if self.is_engine:
+            self._read_engine_batch()
         if reid_feats:
             self._register_feats_hook()
 
@@ -76,6 +90,17 @@ class PoseDetector:
         if self.quantize is not None:
             kwargs["quantize"] = self.quantize
         return self.model.predict(frames, **kwargs)
+
+    def _read_engine_batch(self) -> None:
+        """Motorun en buyuk toplu boyutu: ultralytics ust verisindeki `batch`."""
+        backend = getattr(getattr(self.model, "predictor", None), "model", None)
+        batch = getattr(backend, "batch", None)
+        if isinstance(batch, int) and batch >= 1:
+            self.max_batch = batch
+        else:
+            self.max_batch = ENGINE_DEFAULT_BATCH
+            self.max_batch_note = (f"motor toplu boyutu okunamadi, {ENGINE_DEFAULT_BATCH} "
+                                   "varsayildi")
 
     def _register_feats_hook(self) -> None:
         """Detect kafasinin girdisini yakalar; postprocess bunu `result.feats`

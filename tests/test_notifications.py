@@ -52,7 +52,8 @@ def test_list_notifications_against_real_db() -> None:
             # kalir ama satir yine listelenir (LEFT JOIN karari).
             assert row.event_id is not None
             assert row.channel in ("telegram", "fcm")
-            assert row.status in ("sent", "failed")
+            # "skipped": evde modu (13.x) ve dogrulama iptali (14.5)
+            assert row.status in ("sent", "failed", "skipped")
 
         bos = list_notifications(
             channel="__yok__", status=None, from_=None, to=None,

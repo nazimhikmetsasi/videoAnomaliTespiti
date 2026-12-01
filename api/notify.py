@@ -23,10 +23,16 @@ from pathlib import Path
 import httpx
 from sqlalchemy import text
 
-from api.config import NOTIFY_MIN_INTERVAL_SEC, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID
+import math
+
+from api.config import (
+    GEMINI_API_KEY, LLM_VERIFY_IMAGE, LLM_VERIFY_MIN_CONF, LLM_VERIFY_MODE,
+    LLM_VERIFY_WAIT_SEC, NOTIFY_MIN_INTERVAL_SEC, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID,
+)
+from api.audit import write_audit
 from api.db.models import Notification
 from api.db.postgres import SessionLocal
-from api.llm import generate_report
+from api.llm import VERIFIABLE, Verdict, generate_report, verify_event
 from api.storage_paths import storage_path
 
 # oge: (tur, event_id, ek); tur "event" | "outcome". None = durdurma isareti.
@@ -174,6 +180,59 @@ def _is_armed(db, camera_id: int) -> bool:
     return True if value is None else bool(value)
 
 
+_SEVERITY_DOWN = {"critical": "high", "high": "medium", "medium": "low", "low": "low"}
+
+
+def lower_severity(severity: str | None) -> str | None:
+    """Bir basamak dusurur (critical>high>medium>low); low ve bilinmeyen ayni kalir."""
+    return _SEVERITY_DOWN.get(severity or "", severity)
+
+
+def apply_verdict(severity: str | None, v: Verdict, mode: str,
+                  min_conf: float) -> tuple[str | None, bool, str]:
+    """(yeni_onem, iptal_mi, baslik_eki). evet/yok degisiklik yapmaz; belirsiz
+    onemi dusurur; hayir `onem` kipinde onemi dusurur, `iptal` kipinde guven
+    >= min_conf ise olayi iptal eder (altinda `onem` gibi)."""
+    if v.karar == "hayir":
+        if mode == "iptal" and (v.guven or 0.0) >= min_conf:
+            return severity, True, ""
+        return lower_severity(severity), False, " (doğrulama: hayır)"
+    if v.karar == "belirsiz":
+        return lower_severity(severity), False, " (doğrulama: belirsiz)"
+    return severity, False, ""
+
+
+def _verify_image_path(frame_path: str | None, kind: str) -> Path | None:
+    """frames/x.jpg -> frames/x_vk.jpg (kirp) / x_vt.jpg (tam); dosya yoksa None."""
+    if not frame_path:
+        return None
+    root, dot, ext = frame_path.rpartition(".")
+    if not dot:
+        return None
+    path = storage_path(f"{root}_{'vk' if kind == 'kirp' else 'vt'}.{ext}")
+    return path if path is not None and path.is_file() else None
+
+
+def _await_verify_image(db, event_id: int, frame_path: str | None, kind: str,
+                        wait_sec: float) -> Path | None:
+    """Gorsel yoksa `wait_sec` boyunca 1 sn arayla olay satirini yeniden okur
+    (frame_path sonradan gelebilir). Bekleme `_sleep` ile, testte gercek uyku yok."""
+    path = _verify_image_path(frame_path, kind)
+    for _ in range(max(0, math.ceil(wait_sec))):
+        if path is not None:
+            break
+        _sleep(1.0)
+        frame_path = db.execute(text("SELECT frame_path FROM events WHERE id = :id"),
+                                {"id": event_id}).scalar()
+        path = _verify_image_path(frame_path, kind)
+    return path
+
+
+def _count_verify(karar: str) -> None:
+    key = f"verify_{karar}"
+    _counters[key] = _counters.get(key, 0) + 1
+
+
 def _process_event(event_id: int) -> None:
     """SS4.6 sirasi: rapor ONCE yazilir (Telegram tamamen kapali olsa bile
     panel raporu gorur), sonra alicilar cozulup gonderilir."""
@@ -214,6 +273,42 @@ def _process_event(event_id: int) -> None:
             "track_count": len(row["track_ids"] or []),
             "severity": row["severity"],
         }
+
+        # Asama 14.5: bulanik gorselle Gemini dogrulamasi (rapordan once; iptal
+        # edilecek olay icin rapor kotasi harcanmaz). Anahtar yoksa yapilmaz.
+        title_tag = ""
+        if (LLM_VERIFY_MODE in ("onem", "iptal") and GEMINI_API_KEY
+                and row["anomaly_type"] in VERIFIABLE):
+            kind = "tam" if LLM_VERIFY_IMAGE == "tam" else "kirp"
+            image = _await_verify_image(db, event_id, row["frame_path"], kind,
+                                        LLM_VERIFY_WAIT_SEC)
+            verdict = (verify_event(ctx, image, kind) if image is not None
+                       else Verdict("yok", None, "gorsel yok", kind))
+            _count_verify(verdict.karar)
+            new_sev, cancel, title_tag = apply_verdict(
+                row["severity"], verdict, LLM_VERIFY_MODE, LLM_VERIFY_MIN_CONF)
+            db.execute(text("""
+                UPDATE events SET verify_verdict = :v, verify_conf = :c,
+                       verify_reason = :r, verify_image = :i, severity = :s,
+                       status = CASE WHEN CAST(:x AS BOOLEAN) THEN 'false_positive' ELSE status END
+                WHERE id = :id
+            """), {"v": verdict.karar, "c": verdict.guven, "r": verdict.gerekce,
+                   "i": verdict.gorsel or None, "s": new_sev, "x": cancel, "id": event_id})
+            ctx["severity"] = new_sev
+            if cancel:
+                # actor sistem: kullanici yok, user_id NULL; kimlik payload'da
+                write_audit(db, user_id=None, action="olay_dogrulama_iptal", entity="event",
+                            entity_id=event_id,
+                            payload={"actor": "sistem", "gerekce": verdict.gerekce,
+                                     "guven": verdict.guven, "gorsel": verdict.gorsel})
+                _counters["skipped"] += 1
+                db.add(Notification(event_id=event_id, channel="telegram", target="-",
+                                    status="skipped", error="dogrulama: hayir"))
+                db.commit()
+                return
+            db.commit()
+            row = {**row, "severity": new_sev}
+
         report_text, mode = generate_report(ctx)
         _counters[mode] += 1
 
@@ -233,7 +328,7 @@ def _process_event(event_id: int) -> None:
             print(f"  TELEGRAM_BOT_TOKEN bos, olay {event_id} icin gonderim atlandi")
             return
 
-        header = f"🚨 {(row['severity'] or '').upper()} — {row['camera_name']}\n"
+        header = f"🚨 {(row['severity'] or '').upper()} — {row['camera_name']}{title_tag}\n"
         full_text = header + report_text
         photo_path = _resolve_photo_path(row["frame_path"])
         for chat_id in recipients:

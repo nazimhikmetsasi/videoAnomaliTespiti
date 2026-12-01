@@ -98,7 +98,7 @@ def wants_loop(source_type: str, loop_requested: bool) -> bool:
 
 def build_run_command(names: list[str], sources: list[str], port: int, *,
                        settings_url: str, settings_token: str, loop: bool,
-                       kafka: str = KAFKA_BOOTSTRAP) -> list[str]:
+                       kafka: str = KAFKA_BOOTSTRAP, model: str = "") -> list[str]:
     """TEK surec, N kamera (Asama 10.3).
 
     Onceden kamera basina bir surec aciliyordu ve her surec kendi model
@@ -129,7 +129,20 @@ def build_run_command(names: list[str], sources: list[str], port: int, *,
         # Yalnizca dosya kaynagini sarar; VideoSource canli kaynakta loop'u
         # zaten yok sayar, karisik listede guvenli.
         cmd.append("--loop")
+    if model:
+        cmd += ["--model", model]
     return cmd
+
+
+# TensorRT FP16 motoru (Asama 16c): cikarim kare basina 11,5 -> 7,0 ms, 3
+# kamerada toplam FPS +%33, FALL sonuclari ayni. Motor makineye ve TensorRT
+# surumune bagli oldugu icin depoda degil (`scripts/fetch_models.py --engine`);
+# yoksa varsayilan PyTorch agirligi kullanilir.
+ENGINE_PATH = ROOT / "models" / "yolo26s-pose.engine"
+
+
+def default_model() -> str:
+    return "models/yolo26s-pose.engine" if ENGINE_PATH.is_file() else ""
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -272,7 +285,7 @@ def main(argv: list[str] | None = None) -> int:
     cmd = build_run_command(chosen, sources, port, settings_url=args.settings_url,
                              settings_token=token,
                              loop=any(wants_loop(t, not args.no_loop) for t in types),
-                             kafka=args.kafka)
+                             kafka=args.kafka, model=default_model())
     log_path = log_dir / "vision.log"
     log_file = open(log_path, "w", encoding="utf-8")
     log_files = [log_file]

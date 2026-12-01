@@ -35,6 +35,24 @@ FPS'te çalışırken aynı 50 karelik pencere 2 sn yerine 5–10 sn kapsıyor.
 14'te toplanacak etiketler ve TCN ince ayarı pencere tanımına bağlı;
 önce pencere zamana bağlanmalı.
 
+Gerekçeli sıra değişikliği (2026-11-30, kullanıcı kararı): **saha çekimi
+(14B) en sona alındı; yeni sıra 16 → 14.5 → 15 → 17 → 14B → 18 → 19.**
+14A'nın araçları hazır, ama çekim kullanıcının zamanına bağlı ve işi
+tıkıyordu. 14.5, 15 ve 17'nin kodu, testleri ve mevcut kliplerle
+yapılabilen ölçümleri kayıt beklemeden yapılır (örneğin 17'nin hareketli
+kamera koruması `zone_01` ile ölçülür). Saha kaydı gerektiren kabul
+maddeleri `docs/DURUM.md`'de "veri bekliyor" diye işaretlenir ve 14B'den
+sonra toplu ölçülür:
+
+- 14.5: iptal ve kaçırma sayıları
+- 15: mesafe taraması (yüz piksel boyu → doğru eşleşme), ReID aynı / farklı
+  kişi kosinüs dağılımı
+- 17: derinlik yönündeki koşu kayıtlarında RUN duyarlılığı
+
+Bedeli: 14.5 ve 15'in eşikleri önce mevcut verilerle seçilir, saha
+kayıtları gelince yeniden doğrulanır; TCN ince ayarı (14B) 17'den sonraya
+kayar.
+
 ---
 
 ## 13.0 — Hazırlık ve belge düzeni

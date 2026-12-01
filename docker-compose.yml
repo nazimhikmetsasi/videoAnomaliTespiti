@@ -6,6 +6,12 @@ services:
     image: postgres:16-alpine
     container_name: anomaly-postgres
     restart: unless-stopped
+    # CPU tavanlari (Asama 16a): tam yiginda 3 kamerada servislerin toplami
+    # 0,9-1,3 cekirdek olculdu ve makine doymadi; tavan FPS'i degistirmedi
+    # (gurultu icinde). 24 saatlik kosuda (18) ani tepeler (JVM baslangici,
+    # Spark yeniden baslamasi) goruyu ac birakmasin diye konur: toplam 7
+    # cekirdek, goruye 16 mantiksal cekirdegin en az 9'u kalir.
+    cpus: 1.0
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
@@ -30,6 +36,7 @@ services:
     image: mongo:7
     container_name: anomaly-mongo
     restart: unless-stopped
+    cpus: 1.0
     environment:
       MONGO_INITDB_ROOT_USERNAME: ${MONGO_USER}
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD}
@@ -52,6 +59,7 @@ services:
     image: apache/kafka:3.9.0
     container_name: anomaly-kafka
     restart: unless-stopped
+    cpus: 1.0
     ports:
       # 9092 host icin (vision/ native calisiyor), 29092 docker agi icin
       - "127.0.0.1:9092:9092"
@@ -96,6 +104,7 @@ services:
     image: apache/spark:3.5.4-scala2.12-java17-python3-ubuntu
     container_name: anomaly-spark
     restart: unless-stopped
+    cpus: 2.0    # local[2]
     depends_on:
       kafka:
         condition: service_healthy
@@ -173,6 +182,7 @@ services:
     build: ./api
     container_name: anomaly-api
     restart: unless-stopped
+    cpus: 1.0
     depends_on:
       postgres:
         condition: service_healthy
@@ -211,6 +221,7 @@ services:
     build: ./api
     container_name: anomaly-consumer
     restart: unless-stopped
+    cpus: 1.0
     depends_on:
       postgres:
         condition: service_healthy
@@ -234,7 +245,12 @@ services:
       # dogar ve saat 3 saat geri gorunurdu (Asama 7 olcum 1).
       TZ: ${TZ:-Europe/Istanbul}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-flash-lite-latest}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
+      GEMINI_MODEL_FALLBACK: ${GEMINI_MODEL_FALLBACK:-gemini-flash-lite-latest}
+      LLM_VERIFY_MODE: ${LLM_VERIFY_MODE:-onem}
+      LLM_VERIFY_IMAGE: ${LLM_VERIFY_IMAGE:-kirp}
+      LLM_VERIFY_MIN_CONF: ${LLM_VERIFY_MIN_CONF:-0.8}
+      LLM_VERIFY_WAIT_SEC: ${LLM_VERIFY_WAIT_SEC:-5.0}
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
     volumes:

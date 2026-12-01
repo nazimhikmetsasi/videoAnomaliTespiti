@@ -309,7 +309,8 @@ def test_export_csv_content(csv_data) -> None:
     assert "x-truncated" not in r.headers
     rows = _rows(r)
     assert rows[0] == ["id", "kamera", "bolge", "tip", "onem", "karar_veren", "baslangic", "bitis",
-                       "sure_sn", "guven", "durum", "dusme_sonucu", "iz"]
+                       "sure_sn", "guven", "durum", "dusme_sonucu", "iz",
+                       "dogrulama", "dogrulama_guven", "dogrulama_gerekce", "dogrulama_gorsel"]
     assert len(rows) == 4
     newest, _, oldest = rows[1], rows[2], rows[3]
     assert newest[1] == "'" + cam.name                       # formul enjeksiyonu etkisiz

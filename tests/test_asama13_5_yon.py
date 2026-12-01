@@ -255,8 +255,8 @@ def test_poll_once_bolge_hatasi_esigi_etkilemez(monkeypatch) -> None:
         return _Resp({"updated_at": "t", "fall_tilt_deg": 50.0, "fall_norm_vy": 1.5,
                       "run_norm_speed": 2.0, "run_gait_speed": 1.5, "loiter_sec": 60,
                       "fight_proximity": 1.0})
-    monkeypatch.setattr(sc.httpx, "get", fake_get)
     client = SettingsClient("http://x/", "kam", RuleEngine())
+    monkeypatch.setattr(client._http, "get", fake_get)
     client._poll_once()
     assert client.applied == 1 and client.failures == 1 and client.zones_applied == 0
 

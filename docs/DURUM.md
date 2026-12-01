@@ -5,11 +5,44 @@ dosya → `docs/YOL_HARITASI.md` (kalan işin sırası ve kabul ölçütleri) �
 başlanacak aşamanın plan dosyası. Aşama 0–12.6'nın ölçümleri ve bulguları
 `docs/DURUM_ARSIV.md`'de, mimari `docs/PLAN.md`'de.
 
-**Son güncelleme:** 2026-11-26
+**Son güncelleme:** 2026-11-30
 
 ---
 
 ## Şu an neredeyiz
+
+**Aşama 14.5 tamamlandı — saha ölçümü veri bekliyor** (2026-11-30).
+Gemini, FALL / FIGHT / RUN olaylarını yüzleri bulanıklaştırılmış üç
+karelik bir görselle doğruluyor. Bulanıklaştırma görü sürecinde
+yapılıyor; dışarı bulanıksız kare çıkmıyor. Varsayılan kip `onem`:
+"hayır" ve "belirsiz" kararında önem bir basamak düşer, olay iptal
+edilmez.
+
+Pilot ön ölçümünde:
+- `run_01`'deki yanlış FALL'lar (koşucu; klibin 3,2 ve 8,9. sn'si) 5/5
+  "hayır 0,95–0,99".
+- Gerçek olaylar 7/7 "evet"; kaçırma 0.
+- `zone_01`'in yanlış RUN'ı 2/2 "evet": model hızlı yürümeyi koşudan
+  ayıramadı.
+
+Doğrulama bildirime çağrı başına 1,1–2,4 sn ekliyor. **Gizlilik kararı
+(yüz bulanıklaştırma ya da ücretli katman) kullanıcı onayı bekliyor.**
+Ayrıntı: "Aşama 14.5".
+
+**Aşama 16 tamamlandı** (2026-11-30). Tam yığında 3 kamera toplam FPS
+42,5–46,8 → 65,4–65,5. 4K (`run_01`) gerçek zamanlı akışta `pace_lag`
+49–87 sn → 0,07–0,11 sn; 4K'da tespit → alarm medyanı 7,0–7,2 sn.
+Üç düzeltme yapıldı:
+- TensorRT FP16 motoru: çıkarım −%40–49, FALL sonuçları aynı.
+- 4K'da tek küçültme: pahalı `INTER_AREA` kopyası kalktı.
+- Görü sürecindeki HTTP istemcileri kalıcı: çağrı başına 206 ms CPU
+  harcatan SSL bağlamı artık bir kez kuruluyor.
+
+Docker CPU tavanları eklendi, FPS'e etkisi gürültü içinde. Ayrıntı:
+"Aşama 16".
+
+Sıra değişti: 16 → 14.5 → 15 → 17, saha çekimi (14B) en sona alındı
+(kullanıcı kararı; ayrıntı "Bir sonraki adım"). **Sıradaki: 15.**
 
 **Aşama 14A tamamlandı** (2026-11-26): çekim protokolü, kayıt aracı
 (`scripts/record_session.py`) ve saha değerlendirme aracı
@@ -131,7 +164,9 @@ değerlendirmeyle ölçülecek.
 | 12 | İşletim sağlamlaştırma | Tamamlandı (12.1–12.6) |
 | 13 | Bütünsel inceleme ve düzeltmeler | Tamamlandı (13.0–13.7) |
 | 14 | Saha kayıtları + TCN ince ayarı | 14A tamam (protokol, kayıt ve değerlendirme araçları); 14B kullanıcının kayıtlarını bekliyor |
-| 14.5–19 | Olay doğrulaması, yüz tanıma, hız, kamera geometrisi, 24 sa koşu, tez | Planlandı (`docs/YOL_HARITASI.md`) |
+| 16 | Hız: CPU rekabeti, TensorRT FP16, 4K çözme | Tamamlandı — tam yığın 3 kamera 42,5–46,8 → 65,4–65,5 FPS; 4K `pace_lag` 0,07–0,11 sn |
+| 14.5 | Gemini ile olay doğrulaması | Kod + pilot ön ölçüm tamam; saha kayıtlarında iptal / kaçırma **veri bekliyor**; gizlilik kararı kullanıcıda |
+| 15, 17–19 | Yüz tanıma, kamera geometrisi, 24 sa koşu, tez | Planlandı (`docs/YOL_HARITASI.md`); sıra 15 → 17 → 14B → 18 → 19 |
 
 ---
 
@@ -1140,9 +1175,334 @@ sonra). Kayıtları kullanıcı çeker.
 
 ---
 
+## Aşama 16 — hız (2026-11-30)
+
+Plan ve ara kararlar `docs/ASAMA16_PLAN.md` (§7.0–7.2). Ham koşu
+satırları `logs/perf16_s1.jsonl`, `_s2`, `_s2b`, `_s3`, `_s4`,
+`logs/decode16.jsonl`, `logs/trt16_*.json` (git dışı).
+
+**Ortam:** i7-12650H (16 mantıksal çekirdek), RTX 3050 Laptop 4 GB,
+adaptör takılı. Oyun ve tarayıcı kapalı (`perf_probe preflight`).
+Görü kodu: "önce" = ana dizin (`3687b48`), "sonra" = bu aşamanın kodu.
+
+### Yazılanlar
+
+- `eval/perf_probe.py` (yeni) — ölçüm aracı:
+  - süreç grubu ve kapsayıcı başına CPU;
+  - GPU sıcaklığı, saati ve gücü;
+  - Windows "% Processor Performance" (PDH ile; `typeperf` Türkçe
+    Windows'ta İngilizce sayaç adını kabul etmiyor);
+  - nöbetçi koşu ve %10 kuralı; yakalama ayrıştırması (`decode`).
+- `vision/run.py --perf-threads`: iş parçacığı başına CPU tablosu.
+- `vision/source.py`:
+  - `fit`: kare yakalamada bir kez küçültülür, kuyruk ve tampon aynı
+    kareyi alır;
+  - `hw_decode`: `--hw-decode`, d3d11.
+- `vision/stages/preprocess.py`: `fit_size`; `letterbox` boyut aynıysa
+  küçültmez. Bit eşdeğerliği testli (CLAHE kapalı).
+- `vision/stages/pose_detector.py`: `.engine` desteği ve `max_batch`.
+- `scripts/fetch_models.py --engine`: motor üretimi. TensorRT'nin ONNX
+  ayrıştırıcısı "Masaüstü" yolunu açamıyor; motor ASCII geçici dizinde
+  üretilip geri taşınıyor.
+- `vision/settings_client.py`, `health_client.py`, `evidence.py`: tek
+  kalıcı `httpx.Client`.
+- `scripts/run_pilot_cameras.py`: motor dosyası varsa
+  `--model models/yolo26s-pose.engine` geçer.
+- `docker-compose.yml`: CPU tavanları — `spark` 2; `kafka`, `mongo`,
+  `postgres`, `api`, `consumer` 1'er.
+
+### 16a — CPU rekabeti
+
+**S1 tanı serisi** (3 kamera `fall_01,zone_01,police_run`, 1500 kare,
+gerçek zamanlı değil, bu aşamanın kodu):
+
+| koşu | A1 | B1 | C1 | C01 | C02 | C2 | B2 | A2 |
+|---|---|---|---|---|---|---|---|---|
+| toplam FPS | 52,0 | 51,9 | 44,9 | 45,2 | 46,7 | 45,5 | 50,6 | 51,7 |
+| makine CPU (çekirdek / 16) | 3,2 | 3,2 | 5,8 | 5,9 | 5,3 | 5,7 | 4,2 | 3,5 |
+
+Koşullar: A yığın duraklatılmış, B yığın boşta, C tam yığın, C0 tam
+yığın + nabız kapalı.
+
+- Nöbetçi −%0,6, seri geçerli. **36 → 12–15 düşüşü tekrar etmedi.**
+  Tam yığının bedeli ~%11.
+- Makine CPU'su hiç doymadı. Ana iş parçacığı her koşulda 0,95–0,97
+  çekirdekte: hat GIL'e bağlı.
+- **Kök neden süreç içi.** C'de `health-client` 0,25–0,27 çekirdek,
+  üç eşik iş parçacığı 0,13–0,17'şer çekirdek. `httpx.get/patch`
+  modül çağrısı her seferinde yeni SSL bağlamı kuruyor (OpenSSL
+  3.0.13): çağrı başına 206 ms CPU, kalıcı istemciyle 1,6 ms.
+- Nabız: tek temiz çift C02 (kapalı) 46,7 / C2 (açık) 45,5; fark
+  gürültü düzeyinde.
+- **Yan bulgu:** `docker compose pause` Spark'ı düşürüyor. Unpause
+  sonrası `RpcEndpointNotFoundException` ve kapsayıcı yeniden başladı;
+  C1 ve C01 bu yükü taşıyor. Sonraki serilerde duraklatma yapılmadı.
+
+**S2 doğrulama serisi** (yığın açık, nöbetçi B):
+
+| koşu | B1 | C1 | L1 | F1 | G1 | G2 | F2 | L2 | C2* | B2* |
+|---|---|---|---|---|---|---|---|---|---|---|
+| toplam FPS | 47,7 | 42,5 | 44,2 | 47,2 | 45,7 | 59,1 | 47,7 | 46,6 | 46,8 | 50,3 |
+| görü süreci CPU (çekirdek) | 1,22 | 2,01 | 1,98 | 1,19 | 1,22 | 1,27 | 1,20 | 1,86 | 1,81 | 1,20 |
+
+- Koşular: C = önceki kod; L = C + Docker tavanı; F = yeni kod (TensorRT
+  yok) + tavan; G = F + TensorRT.
+- Nöbetçi +%5,5, seri geçerli (makine seri boyunca hızlandı).
+- **Ölçüm hatası:** `docker update --cpus 0` tavanı kaldırmıyor, sessizce
+  yok sayıyor (sonradan denendi). `*` ile işaretli C2 ve B2 aslında
+  tavanlı koştu. Tavansız tek tam yığın koşusu C1. Tavanın etkisi
+  gürültüden ayrılamadı (C1 42,5; tavanlı önceki kod 44,2 / 46,6 /
+  46,8). Düşürmediği kesin, yararı gösterilemedi. Tavan 18 için kalır.
+- Kalıcı istemcinin etkisi: görü süreci CPU'su 1,9 → 1,2 çekirdek;
+  eşik ve kalp atışı iş parçacıkları tablodan kayboldu. FPS L ≈ 45,9 →
+  F ≈ 47,5 (+%3–4).
+- G1'de GPU düşük güç durumundaydı (SM ort. 1367 MHz, 17,8 W; G2 1746
+  MHz). Bu yüzden ayrıca bir tekrar yapıldı.
+
+**S2b tekrarı** (tavan açık, yeni kod): F3 50,6, G3 65,4, G4 65,5,
+F4 50,4. TensorRT'nin tam yığındaki payı +%30; GPU ~1900 MHz.
+
+**Tam yığın, 3 kamera, önce → sonra: 42,5–46,8 → 65,4–65,5 FPS.**
+S2 ile S2b ayrı seriler; zincir tahmini (+%6 × +%30) ≈ +%37.
+
+**Boştaki yığın:** Kafka 61 sn'de 8,2 sn CPU (0,13 çekirdek). Neredeyse
+tamamı 10 sn'de bir `kafka-topics.sh` ile JVM başlatan sağlık denetimi
+(denetim başına ~1,3 sn CPU); `docker stats` tek örnekte bunu %165–185
+gösterebiliyor. Makine doymadığı için değiştirilmedi.
+
+### 16b — 4K donanımla çözme
+
+**S0 — yakalama işi tek başına** (`run_01`, 2160x3840, H.264, 30 FPS;
+iki tur):
+
+| iş | kare/sn | çekirdek |
+|---|---|---|
+| yazılım, yalnız çözme | 68,6 / 70,9 | 3,8 / 4,1 |
+| yazılım + eski `INTER_AREA` tampon kopyası | 48,5 / 49,7 | 6,2 / 6,7 |
+| yazılım + tek küçültme | 67,2 / 66,4 | 4,0 / 3,8 |
+| d3d11 + tek küçültme | 33,5 / 33,1 | 1,6 / 1,5 |
+
+- Darboğaz çözme değil, eski tampon kopyasıydı.
+- Donanımla çözme küçük karede 3–7 kat yavaş (`fall_01`: 3968 → 573
+  kare/sn).
+- Donanımla çözülen kare yazılımla aynı değil: `run_01`'de 60 karenin
+  hepsinde fark var, en büyük fark 16. **`--hw-decode` varsayılan
+  kapalı**, dağıtıma eklenmedi.
+
+**S4 — tam yığın, `run_01` tek başına, gerçek zamanlı, 2700 kare.**
+Gecikme `latency_watch --report`'tan.
+
+| koşu | hat FPS | `pace_lag` | tespit → alarm medyan (min–maks) | ilk kanıttan alarma medyan | olay (RUN / FALL) |
+|---|---|---|---|---|---|
+| önce 1 | 15,3 | **86,5 sn** | 7,28 (2,76–7,78) | 11,86 | 6 / 10 |
+| sonra 1 | 29,5 | **0,11 sn** | 7,17 (4,64–7,76) | 14,94 | 6 / 7 |
+| hw 1 | 29,5 | 0,16 sn | 7,36 (3,31–7,82) | 14,96 | 6 / 6 |
+| hw 2 | 29,8 | 0,10 sn | 7,07 (2,63–7,83) | 14,93 | 6 / 6 |
+| sonra 2 | 29,9 | **0,07 sn** | 7,03 (2,83–7,71) | 14,88 | 6 / 6 |
+| önce 2 | 19,4 | **49,3 sn** | 7,47 (2,50–8,12) | 11,26 | 6 / 10 |
+
+- "Sonra" = yeni kod, yazılımla çözme, TensorRT, tavan; "hw" = sonra +
+  `--hw-decode`.
+- **Kabul sağlandı:** `pace_lag` < 0,5 sn; 4K tespit → alarm 7,0–7,2 sn,
+  fall_01'in 7,58'iyle aynı düzeyde.
+- `hw`, "sonra"ya göre görü sürecinden ~0,3 çekirdek kazandırıyor;
+  `pace_lag` ve gecikme farkı yok.
+- **Önemli not:** "önce" koşularında gecikme 7,3–7,5 sn görünüyor ama
+  yanıltıcı. 13.1'den beri olay zamanları duvar saati; `latency_watch`
+  geride kalmayı göremiyor. Gerçek gecikme bu sayı + `pace_lag` (49–87
+  sn'ye kadar). Gecikme ölçümünün geçerlilik göstergesi artık yalnız
+  `pace_lag`.
+- Bu koşularda GPU düşük güç durumunda kaldı (SM 810–1040 MHz, 8–10 W):
+  tek kamera GPU'yu doldurmuyor. Çıkarım 12,6–15,1 ms; 30 FPS'e yine
+  yetişiyor.
+- **Açık gözlem:** `run_01` bir koşu klibi ama her döngüde ~1 FALL olayı
+  üretiyor (önce 10, sonra 6–7). İlk hipotez döngü dikişiydi. 14.5
+  ölçümü bunu çürüttü: olaylar klibin 3,2 ve 8,9. saniyesinde, dikiş
+  15,6 sn'de. Sebep klibin içinde.
+
+### 16c — TensorRT FP16
+
+- Motor: TensorRT 10.16.1.11, girdi (1..6, 3, 544, 960). Üretim 308 sn,
+  25,6 MB, bağlam VRAM'i +773 MiB. İki arka uçta girdi tensörü aynı
+  (B, 3, 544, 960).
+- **S3** (yığın açık, `--bare`):
+  - `fall_01` çıkarım 15,8 / 14,2 → **8,0 / 8,0 ms**; FPS 46,3 / 51,8 →
+    77,2 / 78,9.
+  - 3 kamera çıkarım 11,7 / 11,5 → **7,1 / 6,9 ms/kare**; FPS 48,2 /
+    49,4 → 64,0 / 65,8.
+  - Tek kameralı nöbetçi %12 kaydı (P1 ilk koşu). Komşu farklar (+31 /
+    −27 FPS) bunun çok üstünde.
+- **Doğruluk** (`tcn_eval --modes rule,hybrid --limit 15 --fps 0`):
+  - İki PyTorch koşusu birebir aynı.
+  - TensorRT'de FALL değişmedi: holdout hibrit TP/FP/FN 10/0/4, kural
+    4/0/10, pilot 1/0/0.
+  - Tek fark holdout'ta bir fazla RUN yanlış pozitifi (5 → 6, iki modda).
+    Holdout ham F1 hibrit 0,67 → 0,66, kural 0,37 → 0,36.
+- Karar kuralının (plan §4.5) üç koşulu sağlandı; **benimsendi**.
+  `requirements.txt`'e yorumlu kurulum satırı eklendi.
+
+### Sınırlar
+
+- Ölçümler dosya klipleriyle yapıldı; gerçek 4K IP kamera ve RTSP yolu
+  ölçülmedi.
+- Panel kapalıydı, JPEG kodlanmadı.
+- Docker tavanının etkisi tek tavansız tam yığın koşusuyla ayrılamadı
+  (yukarıda).
+- Tek dizüstü: GPU güç durumu ve ısınma koşular arasında değişiyor. Her
+  koşunun SM saati ve gücü JSON satırında.
+
+### Çalıştırma
+
+```bash
+venv/Scripts/python.exe -m pip install tensorrt-cu12==10.16.1.11   # ~1-2 GB
+venv/Scripts/python.exe scripts/fetch_models.py --engine            # ~5 dk
+venv/Scripts/python.exe -m eval.perf_probe preflight
+```
+
+---
+
+## Aşama 14.5 — Gemini ile olay doğrulaması (2026-11-30)
+
+Plan `docs/ASAMA14_5_PLAN.md`. Ham sonuçlar `logs/verify145.json` ve
+`logs/verify145.log` (git dışı).
+
+### Yazılanlar
+
+- `vision/verify_image.py` (yeni): letterbox → kare dönüşümü, baş
+  bölgesi, mozaik, üç karelik şerit (en güçlü an −1 / 0 / +1 sn).
+  - **Kırpım**: olayın kişilerinin üç karedeki birleşik kutusu + %25
+    pay.
+  - **Tam**: kare olduğu gibi.
+  - Karedeki **tüm izlerin** başları mozaiklenir.
+- `vision/evidence.py`: kanıt karesinin yanına `frames/<kök>_vk.jpg`
+  (kırpım) ve `_vt.jpg` (tam). Pose belgesine `best_ts` eklendi.
+- `api/llm.py`:
+  - `check_model()`: açılışta model listesi; sabit model yoksa yedek.
+  - `verify_event()`: görsel + JSON şeması, karar evet / hayir /
+    belirsiz + güven + gerekçe. Asla istisna fırlatmaz; kota soğutması
+    raporla ortak.
+  - Doğrulanan tipler: FALL, FIGHT, RUN, RUN_ZONE. Bölge ve süre türleri
+    bağlam ister, doğrulanmaz.
+- `api/notify.py`: kur/bırak denetiminden sonra, rapordan önce doğrulama.
+  - Görsel yoksa ≤ 5 sn bekler.
+  - `onem` kipinde "hayır" ve "belirsiz" önemi bir basamak düşürür ve
+    Telegram başlığına not ekler.
+  - `iptal` kipinde güveni ≥ 0,8 "hayır" olayı `false_positive` yapar,
+    `audit_log` kaydı yazar, Telegram göndermez.
+- `events`'e `verify_verdict / verify_conf / verify_reason / verify_image`
+  sütunları eklendi (göç, `init.sql`, model, `EventOut`, CSV).
+- Ayarlar:
+  - `GEMINI_MODEL` artık sabit `gemini-3.5-flash-lite`; önce
+    `gemini-flash-lite-latest` takma adıydı.
+  - `LLM_VERIFY_MODE=onem`, `LLM_VERIFY_IMAGE=kirp`,
+    `LLM_VERIFY_MIN_CONF=0.8`, `LLM_VERIFY_WAIT_SEC=5`.
+- `eval/verify_eval.py` (yeni): kanıtları açıklamalarla eşleyip doğrulayan
+  ölçüm aracı. Klipteki konum `best_ts mod klip süresi`.
+- Testler: `test_asama14_5_gorsel.py`, `_dogrulama.py`, `_olcum.py`.
+- Canlı veritabanıyla koşan iki eski test düzeltildi:
+  - CSV başlığı;
+  - bildirim durumunda `skipped` (13.x'ten beri var olan "evde modu"
+    kayıtları testi düşürüyordu).
+
+### Gizlilik — varsayılan karar, kullanıcı onayı bekliyor
+
+- Bulanıklaştırma kaynakta (görü süreci) yapılır; Gemini'ye yalnız
+  mozaikli görsel gider.
+- Baş yarıçapı = en büyüğü:
+  - baş noktalarının en büyük ikili uzaklığının 2 katı;
+  - omuz aralığının 0,6 katı;
+  - kutunun uzun kenarının 0,15 katı;
+  - 8 px.
+
+  Gerçek karelere bakılarak iki kez büyütüldü. `fall_01` düşme anında
+  yalnız kulak güvenilirdi ve kişi kameraya yakındı: ilk formül (0,09 ×
+  yükseklik) ve ikincisi (0,10 × uzun kenar) yüzü tam kapatmadı.
+- Kalan risk: hiç iz almamış kişinin yüzü kapanmaz.
+- Ücretli katman bir yapılandırma işi, kod değişmez.
+
+### Pilot ön ölçüm
+
+Ölçüm koşulları:
+- Etiketli 5 klip `--loop`, yeni kod, TensorRT, ~4 dk; kanıt #4247–.
+- `mixed_01` ve `normal_01` aday üretmedi.
+- Model `gemini-3.5-flash-lite`; görsel başına bir istek.
+- Referans: açıklamalı olay ±1 sn.
+
+| görsel | GT | evet | hayır | belirsiz | görsel yok |
+|---|---|---|---|---|---|
+| kırpım | yanlış alarm (7) | 2 | **5** | 0 | 0 |
+| kırpım | gerçek olay (12) | 7 | **0** | 0 | 5 |
+| tam | yanlış alarm (7) | 2 | **5** | 0 | 0 |
+| tam | gerçek olay (12) | 7 | **0** | 0 | 5 |
+
+- "Hayır" diyenlerin tümü `run_01`'deki FALL'lar (koşucu; klipte 3,2 ve
+  8,9 sn, döngü dikişi değil):
+  güven 0,95–0,99. Gerekçe örneği: "kişi koşu yapmaktadır ve herhangi bir
+  düşme hareketi sergilememektedir".
+- `zone_01`'in yanlış RUN'ı (2/2) "evet 0,90–0,95": model hızlı ilerleyen
+  kişiyi koşuyor sayıyor.
+- Gerçek olaylar: `fall_01` FALL 6/6 "evet 0,95–1,0", `run_01` RUN 1/1
+  "evet 1,0".
+- **`iptal` kipi uygulansaydı:** elenen yanlış alarm 5/7, kaybedilen
+  gerçek olay 0/12. **`onem` kipinde** önemi düşen gerçek olay 0/12.
+- Kırpım ve tam birebir aynı sonuç verdi. §5.3 kuralı eşitlikte kırpımı
+  seçer: daha küçük görsel, çevredeki kişileri dışarıda bırakır.
+- **Bu sayılar zayıf kanıttır.** Epizotlar aynı kliplerin döngüleri;
+  gerçekte 4 farklı sahne var (`fall_01` düşme, `run_01` koşu ve iki sahte düşme anı,
+  `zone_01` yürüyüş). Kip `onem` kalır; `iptal` saha kayıtlarını bekler.
+- "Görsel yok" (5): `run_01`'in uzun RUN epizotları. En güçlü an epizodun
+  başında; epizot ~15 sn sonra kapanınca o anın iskelet örnekleri
+  20 sn'lik tampondan / kare halkasından düşmüş oluyor. Bu durumda karar
+  `yok`, olay değişmez.
+- Bildirime eklenen süre: Gemini çağrısı 1,1–2,4 sn (n = 8, medyan
+  ~1,4); görsel 61–69 KB. Paneldeki alarm (WS) Kafka'dan doğrudan
+  geldiği için gecikmez.
+
+### Veri bekliyor (14B'den sonra)
+
+- Saha kayıtlarında iptal sonrası yanlış alarm azalması ve iptal
+  yüzünden kaçırılan gerçek olay, ayrı ayrı. Kaçırma varsa `iptal` kapalı
+  kalır.
+- RUN'da hızlı yürüme / koşu ayrımı.
+
+### Yapılmayanlar
+
+- **Canlı tüketicide doğrulama koşmadı:** kameralar "evde" modunda,
+  bildirim yolu kapalı. Kamerayı kurmak gerçek Telegram alıcılarına
+  mesaj gönderirdi. Bildirim entegrasyonu birim testleriyle, Gemini
+  çağrısı ölçüm aracıyla gerçek ağda sınandı.
+- Panelde doğrulama sonucu gösterilmiyor (API ve CSV'de var).
+- Konteynerler yeniden derlenmedi. Göç yerel veritabanına uygulandı;
+  `api` ve `consumer` imajları commit sonrası `docker compose up -d
+  --build api consumer` ile güncellenir.
+
+---
+
 ## Bir sonraki adım
 
-**Aşama 14B — kullanıcının çekim oturumu.** Sahne listesi:
+**Sıra değişti (2026-11-30, kullanıcı kararı): saha çekimi (14B) en sona
+alındı.** Önce kayıt gerektirmeyen işler: **16 → 14.5 → 15 → 17**, sonra
+14B ve kayıt bekleyen ölçümler toplu, ardından 18 ve 19. Bu üç aşamada
+kod, testler ve mevcut kliplerle yapılabilen ölçümler yapılır; saha kaydı
+gerektiren kabul maddeleri "veri bekliyor" diye işaretlenir:
+
+- 14.5: iptal ve kaçırma sayıları
+- 15: yüz mesafe taraması, ReID aynı / farklı kişi dağılımı
+- 17: derinlik yönündeki koşuda RUN duyarlılığı
+
+Gerekçe ve ayrıntı: `docs/YOL_HARITASI.md` (tablonun altı).
+
+**Aşama 16 ve 14.5 tamam; sıradaki 15 (yüz tanıma + ReID).** Commit
+sonrası ana dizinde:
+- TensorRT motorunu bir kez üret (aşağıda "Sistemi açmak").
+- `api` ve `consumer` imajlarını yeniden derle
+  (`docker compose up -d --build api consumer`). Göç API açılışında
+  uygulanır; yerel veritabanında zaten uygulandı.
+
+**Kullanıcının kararı:** 14.5'in gizlilik varsayılanı (yüz bulanıklaştırma,
+ücretsiz katman) uygun mu, yoksa ücretli katman mı.
+
+**Aşama 14B — kullanıcının çekim oturumu (en sona alındı).** Sahne listesi:
 `python -m scripts.record_session --list` (ana dizinde, `venv`).
 Her sahne için:
 
@@ -1166,6 +1526,18 @@ venv/Scripts/python.exe scripts/run_pilot_cameras.py --cameras webcam_01,zone_01
 
 `--cameras` boş bırakma: varsayılan **3** kamera açar, 4 kameralık
 ölçümlerle karşılaştırılamaz.
+
+TensorRT motoru (Aşama 16) makineye bağlıdır, depoda yoktur. Bir kez
+üretilir (~5 dk); `models/yolo26s-pose.engine` varsa `run_pilot_cameras`
+onu kullanır, yoksa PyTorch FP16:
+
+```bash
+venv/Scripts/python.exe scripts/fetch_models.py --engine
+```
+
+`docker-compose.yml`'deki CPU tavanları yalnız `docker compose up -d` ile
+kapsayıcılar yeniden kurulunca uygulanır (`docker update --cpus 0`
+tavanı kaldırmaz).
 
 `api/` değiştiyse imaj yeniden derlenir: `docker compose up -d --build api
 consumer`. Pilot kamera satırları (`scripts/seed_pilot.py`) proje kökünden,
@@ -1289,6 +1661,15 @@ Panel `http://localhost:8000`, kullanıcı `admin`, şifre `.env`'deki
 | 2026-11-23 | Değerlendirme ayrı Spark servisi (`spark-eval`, `--profile eval`) ve ayrı konular | `spark_eval.py` su işaretini ~1,4 saat ileri itiyordu ve checkpoint kalıcı olduğu için canlı hattı susturuyordu (A3). Eşik API'si bu servise bağlanmadı: değerlendirme eşikleri ortam değişkeniyle verilir |
 | 2026-11-23 | Postgres / Mongo / Kafka portları yalnız geri dönüşe: `127.0.0.1` **ve** `[::1]` | Kimliksiz Kafka ve veritabanları yerel ağa açıktı. Yalnız `127.0.0.1` yetmedi: Windows `localhost`'u önce `::1`'e çözüyor, her yeni bağlantı 2–3 sn bekledi (Kafka gidiş-dönüş 2906 → 734 ms) |
 | 2026-11-23 | Gemini anahtarı `x-goog-api-key` başlığında | URL vekil sunucu ve erişim kayıtlarına düşer |
+| 2026-11-30 | Dedektör TensorRT FP16 motoru (varsa) | Çıkarım −%40–49, tam yığında +%30 FPS; FALL aynı, holdout'ta +1 RUN FP. Motor makineye bağlı, depoda değil |
+| 2026-11-30 | Görüde kalıcı `httpx.Client` | Modül çağrısı her istekte SSL bağlamı kuruyor: 206 ms CPU (OpenSSL 3.0); kalıcı istemci 1,6 ms |
+| 2026-11-30 | Kare yakalamada bir kez küçültülür | 4K'da eski `INTER_AREA` tampon kopyası yakalamayı 70 → 49 kare/sn'ye düşürüyordu; letterbox çıktısı bit düzeyinde aynı |
+| 2026-11-30 | `--hw-decode` varsayılan kapalı | d3d11 4K'da ancak 29–34 kare/sn, küçük karede 3–7 kat yavaş, kare yazılımla aynı değil |
+| 2026-11-30 | Docker servislerine CPU tavanı | FPS'e etkisi gürültü içinde; 24 sa koşuda ani tepelere karşı |
+| 2026-11-30 | Gemini modeli sabit sürüm `gemini-3.5-flash-lite` | Takma ad (`-latest`) sağlayıcı değiştirince davranışı sessizce değiştirir; açılışta liste denetlenir, yoksa yedek |
+| 2026-11-30 | Doğrulama görseli görü sürecinde, yüzler mozaikli | Bulanıksız kare dışarı çıkmaz; ücretsiz katmanda görüntüler sağlayıcıya kalır. Kullanıcı onayı bekliyor |
+| 2026-11-30 | Doğrulama kipi varsayılan `onem` (iptal yok) | Yol haritası: kaçırma ölçülmeden iptal açılmaz; pilotta kaçırma 0 ama küme küçük ve tekrarlı |
+| 2026-11-30 | Doğrulama görseli `kirp` | Pilotta `tam` ile aynı sonuç; kırpım küçük ve çevredeki kişileri dışarıda bırakır |
 | 2026-11-23 | WebSocket istemci sayacı `(tür, kamera)` başına | Tek süreç çoklu kamerada bir kamerayı izleyen istemci bütün kameralara her karede JPEG kodlatıyordu |
 | 2026-11-23 | Kamera kaynağı proje köküne göreli | Mutlak yol, proje taşınınca bütün dosya kameralarını açılmaz yaptı (13.1) |
 | 2026-11-23 | Önbellek etiketi CRLF → LF normalleştirilmiş içerikten | Aynı içerik farklı satır sonuyla farklı etiket veriyor, test paketi her koşuda izlenen HTML'leri değiştiriyordu |
@@ -1329,9 +1710,19 @@ Her maddenin yanında kapatılacağı aşama (`docs/YOL_HARITASI.md`).
 - **ReID kalabalık / kesişmeli sahnede ölçülmedi** (→ 15): pilot kliplerde
   `--no-reid` ID sayılarını değiştirmiyor; olay galerisi Aşama 11'de
   çalışmadı (F1 0.15)
-- **CPU rekabeti** (→ 16): Docker yığını ayaktayken görü FPS'i 36.5'ten
-  12–15'e düşüyor, profillenmedi. `--kafka` açıkken 36.5 → 31.8 kaybının
-  librdkafka'nın arka plan iş parçacığından geldiği de varsayım
+- **14.5 gizlilik kararı** (kullanıcı): yüz bulanıklaştırma + ücretsiz
+  katman (varsayılan) mı, ücretli katman mı
+- **14.5 saha ölçümü** (→ 14B, veri bekliyor): iptal sonrası yanlış
+  alarm azalması ve kaçırılan gerçek olay; RUN'da hızlı yürüme / koşu
+- **Uzun epizotta doğrulama görseli yok** (→ 14B): en güçlü an epizodun
+  başındaysa ve epizot ~15 sn'den uzunsa o anın iskelet örnekleri
+  tampondan düşmüş oluyor (`run_01` RUN 5/6). Karar `yok`, olay
+  değişmez
+- **`run_01`'de döngü başına bir FALL olayı** (→ 17 / 14B): koşu
+  klibinde her döngüde ~1 FALL (16, S4). Klipteki konum 3,2 ve 8,9 sn
+  (14.5 ölçümü); döngü dikişi (15,6 sn) değil, hipotez çürüdü. Sebep
+  klibin içinde, kare kare bakılmadı. 14.5'in doğrulaması bu olayların
+  5/5'ine güven 0,95–0,99 ile "hayır" diyor
 - **Denetim kaydı ve bildirim sekmelerinin filtre kutuları bağlı değil**
   (→ 13.7): uçlar filtreleri destekliyor, bağlanmayan yalnız arayüz
 - **Tek tüketici süreci** (→ 18): 4 kamerada yetip yetmediği ölçülmedi;
@@ -1339,6 +1730,10 @@ Her maddenin yanında kapatılacağı aşama (`docs/YOL_HARITASI.md`).
   veritabanı tarafı ölçülmeli
 
 Kapanan sorular:
+
+- ~~CPU rekabeti: yığın açıkken FPS 36,5 → 12–15~~ — Aşama 16: tekrar
+  etmedi (tam yığının bedeli ~%11). Kök neden süreç içi SSL bağlamıydı;
+  makine CPU'su doymuyor
 
 - ~~Sayfa betiklerinde kopyalanan yardımcılar~~ — `_fetchAuthedBlobUrl`,
   `ROLE_ADI`, `DECIDED_BY_ADI`, `CAMERA_STATUS_ADI`, `num()`,

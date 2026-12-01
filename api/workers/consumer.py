@@ -25,7 +25,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from api import notify
+from api import llm, notify
 from api.config import KAFKA_BOOTSTRAP
 from api.db.models import Event, Evidence
 from api.db.mongo import get_mongo, link_pose_sequence
@@ -400,6 +400,7 @@ def run() -> None:
 
     cameras, zones = CameraCache(), ZoneCache()
     load_tolerance()   # kanit eslesme toleransi = spark_window_sec (api/matching.py)
+    llm.check_model()  # etkin Gemini modeli (liste disi ise yedek); ag yoksa sessiz
     notify.start()     # LLM + Telegram worker (ASAMA7_PLAN.md SS1) -- ayri is parcacigi, bloklamaz
     counters = {"processed": 0, "duplicates": 0, "malformed": 0,
                 "skipped_unknown_camera": 0, "mongo_errors": 0, "evidence_matched": 0,

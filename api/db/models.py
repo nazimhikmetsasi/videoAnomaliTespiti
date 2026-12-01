@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import datetime
 
-from sqlalchemy import ARRAY, BigInteger, Boolean, DateTime, ForeignKey, Integer, Numeric, String, Text, Time, func
+from sqlalchemy import ARRAY, BigInteger, Boolean, DateTime, Float, ForeignKey, Integer, Numeric, String, Text, Time, func
 from sqlalchemy.dialects.postgresql import INET, JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -116,6 +116,11 @@ class Event(Base):
     llm_report_tr: Mapped[str | None] = mapped_column(Text)
     mongo_ref: Mapped[str | None] = mapped_column(String(24))
     fall_outcome: Mapped[str | None] = mapped_column(String(10))   # down / recovered / unknown (13.4)
+    # Asama 14.5: Gemini gorsel dogrulamasi. NULL = dogrulanmadi.
+    verify_verdict: Mapped[str | None] = mapped_column(String(10))   # evet / hayir / belirsiz / yok
+    verify_conf: Mapped[float | None] = mapped_column(Float)
+    verify_reason: Mapped[str | None] = mapped_column(Text)
+    verify_image: Mapped[str | None] = mapped_column(String(5))      # kirp / tam
     status: Mapped[str] = mapped_column(String(20), default="new")
     acked_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     acked_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True))

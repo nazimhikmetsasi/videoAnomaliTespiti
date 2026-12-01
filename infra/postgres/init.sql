@@ -123,7 +123,13 @@ CREATE TABLE events (
     -- Asama 13.4: dusme sonrasi izleme sonucu; NULL = FALL degil ya da sonuc henuz yok.
     fall_outcome  VARCHAR(10)
                   CHECK (fall_outcome IN ('down', 'recovered', 'unknown')),
-    status        VARCHAR(20)  NOT NULL DEFAULT 'new'
+    -- Asama 14.5: Gemini gorsel dogrulamasi; NULL = dogrulanmadi.
+    verify_verdict VARCHAR(10)
+                  CHECK (verify_verdict IN ('evet', 'hayir', 'belirsiz', 'yok')),
+    verify_conf   REAL,
+    verify_reason TEXT,
+    verify_image  VARCHAR(5),
+    status       VARCHAR(20)  NOT NULL DEFAULT 'new'
                   CHECK (status IN ('new', 'acknowledged', 'false_positive', 'resolved')),
     acked_by      INT          REFERENCES users(id) ON DELETE SET NULL,
     acked_at      TIMESTAMPTZ,

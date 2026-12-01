@@ -13,7 +13,7 @@ from api.db.models import AuditLog
 
 
 def write_audit(
-    db: Session, *, user_id: int, action: str, entity: str,
+    db: Session, *, user_id: int | None, action: str, entity: str,
     entity_id: int | None = None, payload: dict[str, Any] | None = None,
 ) -> None:
     db.add(AuditLog(user_id=user_id, action=action, entity=entity,

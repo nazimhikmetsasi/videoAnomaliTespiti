@@ -42,13 +42,30 @@ CLAHE_MIN_STD = 45.0
 DOWNSCALE_INTERP = cv2.INTER_LINEAR
 
 
+def _scaled(w: int, h: int, box_w: int, box_h: int) -> tuple[int, int, float]:
+    """Letterbox'in kullandigi (new_w, new_h, scale); yuvarlamanin TEK kaynagi."""
+    scale = min(box_w / w, box_h / h)
+    return max(1, round(w * scale)), max(1, round(h * scale)), scale
+
+
+def fit_size(w: int, h: int, box_w: int = FRAME_W, box_h: int = FRAME_H) -> tuple[int, int] | None:
+    """Kare kutudan buyukse letterbox'in kullanacagi (new_w, new_h); degilse None.
+    Yuvarlama letterbox ile BIREBIR ayni (ortak `_scaled`)."""
+    new_w, new_h, scale = _scaled(w, h, box_w, box_h)
+    return (new_w, new_h) if scale < 1 else None
+
+
 def letterbox(image: np.ndarray, width: int = FRAME_W, height: int = FRAME_H) -> np.ndarray:
-    """En-boy oranini koruyarak olceklendirir, kalani gri ile doldurur."""
+    """En-boy oranini koruyarak olceklendirir, kalani gri ile doldurur.
+
+    Hedef boyut kaynakla ayniysa (yakalama `fit` ile onceden kucultmusse)
+    `cv2.resize` cagrilmaz: 4K'da kucultme iki kez degil bir kez yapilir.
+    """
     h, w = image.shape[:2]
-    scale = min(width / w, height / h)
-    new_w, new_h = max(1, round(w * scale)), max(1, round(h * scale))
+    new_w, new_h, scale = _scaled(w, h, width, height)
     interp = DOWNSCALE_INTERP if scale < 1 else cv2.INTER_LINEAR
-    resized = cv2.resize(image, (new_w, new_h), interpolation=interp)
+    resized = image if (new_w, new_h) == (w, h) else cv2.resize(
+        image, (new_w, new_h), interpolation=interp)
 
     if (new_w, new_h) == (width, height):
         return resized

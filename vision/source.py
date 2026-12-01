@@ -27,6 +27,8 @@ import dataclasses
 import cv2
 import numpy as np
 
+from vision.stages.preprocess import DOWNSCALE_INTERP, fit_size
+
 BUFFER_FRAMES = 300          # 25 FPS'te 12 sn — +-5 sn klip icin fazlasiyla yeter
 # Halka tampon kare SAYISIYLA sinirli; bayt ile degil. 4K kaynakta kare
 # basina 24.9 MB demek: tek kamera icin 7.5 GB. Asama 10.5'in 1 saatlik
@@ -37,6 +39,14 @@ BUFFER_FRAMES = 300          # 25 FPS'te 12 sn — +-5 sn klip icin fazlasiyla y
 # kare HAM kalir, yani tespit kalitesi degismez; yalnizca kanit klibinin
 # cozunurlugu sinirlanir -- panel zaten 960x540 gosteriyor.
 BUFFER_MAX_W = 960
+# `fit` verilmisse (vision/camera.py) kucultme yakalama is parcaciginda BIR kez
+# yapilir ve tampon da kuyruk da ayni kucuk kareyi alir; `_buffer_copy` o
+# durumda devreye girmez (kare zaten kutudan kucuk).
+
+# cv2.VIDEO_ACCELERATION_* degeri -> kisa ad (rapor ve hw_note icin).
+HW_NAMES = {getattr(cv2, n): n[len("VIDEO_ACCELERATION_"):].lower()
+            for n in dir(cv2) if n.startswith("VIDEO_ACCELERATION_")}
+HW_NAMES[getattr(cv2, "VIDEO_ACCELERATION_NONE", 0)] = "yazilim"
 RECONNECT_START_SEC = 0.5
 RECONNECT_MAX_SEC = 30.0
 
@@ -76,6 +86,8 @@ class VideoSource:
         reconnect_max_sec: float = RECONNECT_MAX_SEC,
         loop: bool = False,
         realtime: bool = False,
+        hw_decode: bool = False,
+        fit: tuple[int, int] | None = None,
     ) -> None:
         self.source = source
         self.source_type = classify_source(source)
@@ -102,6 +114,15 @@ class VideoSource:
         # `started_at` (sahne zamani) duvar saatinden kaymistir -- o kosudan
         # alinan gecikme olcumu GECERSIZDIR. Sessiz bozulmayi gorunur yapar.
         self.pace_lag = 0.0
+        # Kareler (w, h) kutusundan buyukse yakalamada BIR kez kucultulur
+        # (Asama 16b); None = bugunku davranis (eval/ betikleri buna guveniyor).
+        self.fit = fit
+        # Donanimla cozme: canli kaynakta (webcam haric) ve dosyada denenir.
+        # hw_accel son acilistaki cv2 degeri (0 = yazilim), hw_note okunur ad.
+        self.hw_decode = hw_decode and self.source_type != "webcam"
+        self.hw_accel = 0
+        self.hw_note = "kapali"
+        self._hw_fell_back = False
         # Ozniteliklerin zaman kaynagi budur (PLAN.md Asama 3): klip 25 FPS
         # kayitken hat 37 FPS calisirsa duvar saati hizlari 1.5 kat sisirir.
         # Canlida gercek FPS onemsiz, duvar saati (frame.ts) kullanilacak.
@@ -181,7 +202,8 @@ class VideoSource:
                     return None
 
     def _buffer_copy(self, frame: Frame) -> Frame:
-        """Tampona giden kopya: genisligi BUFFER_MAX_W'yi asmaz."""
+        """Tampona giden kopya: genisligi BUFFER_MAX_W'yi asmaz. `fit` acikken
+        kare zaten kucuk gelir, bu yol atlanir."""
         if frame.image is None:
             return frame
         height, width = frame.image.shape[:2]
@@ -201,14 +223,36 @@ class VideoSource:
 
     def _open(self) -> cv2.VideoCapture | None:
         target = int(self.source) if self.source_type == "webcam" else str(self.source)
-        cap = cv2.VideoCapture(target)
+        cap = None
+        if self.hw_decode and not self._hw_fell_back:
+            cap = cv2.VideoCapture(target, cv2.CAP_FFMPEG, [
+                cv2.CAP_PROP_HW_ACCELERATION, cv2.VIDEO_ACCELERATION_ANY])
+            if not cap.isOpened():
+                cap.release()
+                cap = None
+                self._hw_fall_back("acilamadi")
+        if cap is None:
+            cap = cv2.VideoCapture(target)
         if not cap.isOpened():
             cap.release()
             return None
+        self.hw_accel = int(cap.get(cv2.CAP_PROP_HW_ACCELERATION)) if self.hw_decode else 0
+        if self.hw_decode and not self._hw_fell_back:
+            if self.hw_accel == 0:
+                self._hw_fall_back("donanim secilmedi")
+            else:
+                self.hw_note = HW_NAMES.get(self.hw_accel, str(self.hw_accel))
         if self.is_live:
             # Surucu tarafinda kare birikmesin; gecikme yerine tazelik istiyoruz.
             cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
         return cap
+
+    def _hw_fall_back(self, why: str) -> None:
+        """Donanimla cozme tutmadi: BIR kez yazilima dus, tek satir uyar."""
+        self._hw_fell_back = True
+        self.hw_accel = 0
+        self.hw_note = "istendi, acilamadi (yazilim)"
+        print(f"  uyari: donanimla cozme {why}, yazilima dusuldu: {self.source}")
 
     def _publish(self, frame: Frame) -> None:
         with self._buffer_lock:
@@ -261,6 +305,12 @@ class VideoSource:
 
             ok, image = cap.read()
             if not ok:
+                if self.hw_accel and not self._hw_fell_back and self.frames_read == 0:
+                    # Ilk read() basarisiz: donanim yolu sozde acildi.
+                    cap.release()
+                    cap = None
+                    self._hw_fall_back("ilk kare okunamadi")
+                    continue
                 if self.loop:
                     # Basa sar -- idx SIFIRLANMAZ, surekli artan sayac olarak
                     # kalir. Boylece Smoother/FeatureEngine/RuleEngine'in iz
@@ -286,6 +336,11 @@ class VideoSource:
                     return
                 backoff = min(backoff * 2, self.reconnect_max_sec)
                 continue
+
+            if self.fit is not None and image is not None:
+                size = fit_size(image.shape[1], image.shape[0], *self.fit)
+                if size is not None:
+                    image = cv2.resize(image, size, interpolation=DOWNSCALE_INTERP)
 
             if self.realtime:
                 # Kare `idx` sahne zamani idx/fps'te gosterilmeliydi; o ana

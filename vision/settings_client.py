@@ -74,6 +74,9 @@ class SettingsClient:
         self._engine = engine
         self._interval = interval
         self._headers = {"Authorization": f"Bearer {token}"} if token else {}
+        # Kalici istemci: modul duzeyi httpx.get her cagrida yeni SSL baglami
+        # kurar (~200 ms CPU, Asama 16'da olculdu); istemci bunu bir kez oder.
+        self._http = httpx.Client(headers=self._headers, timeout=5.0)
         self.applied = 0
         self.zones_applied = 0
         self._zones_sig: tuple | None = None
@@ -92,6 +95,7 @@ class SettingsClient:
         self._stop.set()
         if self._thread is not None:
             self._thread.join(timeout=self._interval + 1.0)
+        self._http.close()
 
     def _loop(self) -> None:
         while not self._stop.is_set():
@@ -101,7 +105,7 @@ class SettingsClient:
     def _poll_once(self) -> None:
         """Ag/HTTP katmani. Hicbir istisna disari sizmaz -- sayilir."""
         try:
-            resp = httpx.get(self._url, headers=self._headers, timeout=5.0)
+            resp = self._http.get(self._url)
             resp.raise_for_status()
             data = resp.json()
         except (httpx.HTTPError, ValueError) as exc:
@@ -111,8 +115,7 @@ class SettingsClient:
             self.apply(data)
         # Bolge yoklamasi ayri try: basarisizligi esik yoklamasini etkilemez.
         try:
-            resp = httpx.get(self._zones_url, params={"camera_id": self._camera_id},
-                             headers=self._headers, timeout=5.0)
+            resp = self._http.get(self._zones_url, params={"camera_id": self._camera_id})
             resp.raise_for_status()
             items = resp.json()
             if not isinstance(items, list):

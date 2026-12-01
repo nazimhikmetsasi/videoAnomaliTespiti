@@ -52,9 +52,17 @@ FRONTEND_DIR = os.getenv("FRONTEND_DIR", "/frontend")
 # api/llm.py (Asama 7). Bos anahtar = kanal kapali, ayri bir bayrak yok
 # (ASAMA7_PLAN.md SS6).
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-flash-lite-latest")
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+GEMINI_MODEL_FALLBACK = os.getenv("GEMINI_MODEL_FALLBACK", "gemini-flash-lite-latest")
 LLM_TIMEOUT_SEC = float(os.getenv("LLM_TIMEOUT_SEC", "8.0"))
 LLM_COOLDOWN_SEC = float(os.getenv("LLM_COOLDOWN_SEC", "600.0"))
+
+# Asama 14.5: olay dogrulamasi. kip: kapali / onem (onemi dusur) / iptal
+# (guvenli "hayir" olayi false_positive yapar). gorsel: kirp / tam.
+LLM_VERIFY_MODE = os.getenv("LLM_VERIFY_MODE", "onem")
+LLM_VERIFY_IMAGE = os.getenv("LLM_VERIFY_IMAGE", "kirp")
+LLM_VERIFY_MIN_CONF = float(os.getenv("LLM_VERIFY_MIN_CONF", "0.8"))
+LLM_VERIFY_WAIT_SEC = float(os.getenv("LLM_VERIFY_WAIT_SEC", "5.0"))
 
 # api/notify.py (Asama 7). Bos token/chat_id = kanal kapali (ASAMA7_PLAN.md SS6).
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")

@@ -10,6 +10,9 @@ lap>=0.5.12          # BoT-SORT/ByteTrack esleme cozucusu (ultralytics calisma a
 # oznitelikleri ReID'e baglanamiyor). SURUM SABIT: 1.23+ CUDA 13 ister, bizde
 # torch cu121 var. 1.22 CUDA 12.x + cuDNN 9 ister; ikisini de torch/lib saglar.
 onnxruntime-gpu==1.22.0
+# TensorRT FP16 dedektor motoru (Asama 16c; `scripts/fetch_models.py --engine`).
+# Istege bagli (~1-2 GB indirme), yoksa hat PyTorch FP16 ile calisir; 10.16 ile
+# olculdu:  pip install tensorrt-cu12==10.16.1.11
 confluent-kafka>=2.5.0   # librdkafka; produce() kuyruga atip doner, GPU dongusunu bloklamaz
 httpx>=0.27              # vision/settings_client.py (Asama 5) API'den esik ceker
 websockets>=13.0         # vision/ws_server.py (Asama 6) canli kare/meta yayini, saf Python

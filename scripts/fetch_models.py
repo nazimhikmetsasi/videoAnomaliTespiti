@@ -12,10 +12,16 @@ Neler iniyor:
 - `yolo26s-reid.onnx` gorunum (ReID) agi — YOLO26 end2end oldugu icin
   dedektorun bedava govde oznitelikleri BoT-SORT'a baglanamiyor
 - `yolov8s-pose.pt`   ablation karsilastirmasi (tez tablosu)
+
+`--engine` ek olarak FP16 TensorRT motoru uretir (`pip install tensorrt-cu12`
+gerekir; motor makineye ve TensorRT surumune baglidir):
+
+    venv/Scripts/python.exe scripts/fetch_models.py --engine
 """
 
 from __future__ import annotations
 
+import argparse
 import sys
 from pathlib import Path
 
@@ -28,7 +34,38 @@ MODELS = (
 MODELS_DIR = Path(__file__).resolve().parent.parent / "models"
 
 
-def main() -> int:
+def build_engine(weights: Path = MODELS_DIR / "yolo26s-pose.pt", *, batch: int = 6) -> Path:
+    """FP16 TensorRT motoru: models/yolo26s-pose.engine.
+    Girdi (B, 3, 544, 960): hat 960x540 letterbox veriyor, 544'e tamamlanir."""
+    try:
+        import tensorrt  # noqa: F401
+    except ImportError:
+        # export'a girilmez: ultralytics eksik paketi kendisi kurmaya calisir.
+        raise SystemExit("  HATA: tensorrt kurulu degil -- pip install tensorrt-cu12 gerekli")
+    import shutil
+    import tempfile
+
+    from ultralytics import YOLO
+
+    # TensorRT'nin ONNX ayristiricisi Windows'ta ASCII olmayan yolu acamiyor
+    # ("Masaüstü" -> "Input file cannot be found"; olculdu). Disa aktarma
+    # ASCII gecici dizinde yapilir, yalniz motor geri tasinir.
+    weights = Path(weights)
+    with tempfile.TemporaryDirectory(prefix="engine_") as tmp:
+        src = Path(tmp) / weights.name
+        shutil.copy2(weights, src)
+        out = YOLO(str(src)).export(format="engine", half=True, imgsz=(544, 960),
+                                    dynamic=True, batch=batch, device=0, simplify=False)
+        target = weights.with_suffix(".engine")
+        shutil.move(str(out), target)
+    return target
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Model agirliklarini indirir")
+    parser.add_argument("--engine", action="store_true",
+                        help="yolo26s-pose.pt'den FP16 TensorRT motoru uret")
+    args = parser.parse_args(argv)
     from ultralytics.utils.downloads import attempt_download_asset
 
     MODELS_DIR.mkdir(exist_ok=True)
@@ -47,6 +84,9 @@ def main() -> int:
         print(f"\n  inmeyen: {', '.join(missing)}")
         return 1
     print(f"\n  {len(MODELS)}/{len(MODELS)} model hazir: {MODELS_DIR}")
+    if args.engine:
+        engine = build_engine()
+        print(f"  motor hazir: {engine} ({engine.stat().st_size / 1e6:.1f} MB)")
     return 0
 
 
