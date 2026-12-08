@@ -49,3 +49,6 @@ desktop.ini
 # Yerel arastirma notlari (depoya girmez)
 research_notes/
 reports/
+
+# Bilgi grafi ciktisi (yerel)
+graphify-out/
