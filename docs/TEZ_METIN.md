@@ -12,7 +12,8 @@ konacak** hazır metindir. İki iş var:
    açıklar.
 
 Bütün sayılar `docs/TEZ.md`'den gelir ve orada hangi koşulda ölçüldükleri
-yazılıdır.
+yazılıdır. 2026-12-28'de bitmiş sistemin sayılarıyla güncellendi; yalnız
+24 saatlik koşunun (§4.1.5) sayıları eksik.
 
 ---
 
@@ -76,11 +77,14 @@ diye sorarsa savunulabilir cevap yoktur. Bu yüzden değiştirilmelidir —
 > kartı, Windows 11 ve Python 3.11 ortamında alınmıştır. Görü süreci ana
 > makinede yerel olarak, PostgreSQL, MongoDB, Apache Kafka, Apache Spark ve
 > FastAPI servisleri Docker konteynerlerinde çalıştırılmıştır. Çalışmada IP
-> tabanlı güvenlik kamerası donanımı kullanılmamış; tüm ölçümler dizüstü
-> bilgisayarın tümleşik kamerası ve altı pilot video klibi üzerinden
-> alınmıştır. RTSP akış desteği kod düzeyinde mevcut olmakla birlikte
-> donanım bulunmadığından sınanmamıştır ve bu, sonuçların açıkça belirtilen
-> bir sınırıdır.
+> tabanlı güvenlik kamerası donanımı kullanılmamış ve özgün çekim
+> yapılmamıştır. Hız ve gecikme ölçümleri dizüstü bilgisayarın tümleşik
+> kamerası ile altı pilot video klibinde; doğruluk ölçümleri ise araştırmaya
+> açık beş veri kümesinde (GMDCSA-24, BEHAVE, CAVIAR, Surveillance Camera
+> Fight, ChokePoint) alınmıştır. Etiketlerin başka araştırmacılarca önceden
+> konmuş olması, ölçümün yinelenebilmesini sağlar. RTSP akış desteği kod
+> düzeyinde mevcut olmakla birlikte donanım bulunmadığından sınanmamıştır ve
+> bu, sonuçların açıkça belirtilen bir sınırıdır.
 >
 > **4.1.1. Davranış sınıflandırma başarımı**
 >
@@ -93,77 +97,82 @@ diye sorarsa savunulabilir cevap yoktur. Bu yüzden değiştirilmelidir —
 >
 > | Sınıf | Kesinlik | Duyarlılık | F1 | Doğrulama penceresi |
 > |---|---|---|---|---|
-> | NORMAL | 0,802 | 0,722 | 0,760 | 540 |
-> | FALL | 0,524 | 0,620 | 0,568 | 71 |
-> | RUN | 0,704 | 0,974 | 0,817 | 39 |
-> | FIGHT | 0,615 | 0,686 | 0,649 | 226 |
-> | **Makro F1** | | | **0,698** | |
+> | NORMAL | 0,934 | 0,895 | 0,914 | 1761 |
+> | FALL | 0,840 | 0,730 | 0,781 | 137 |
+> | RUN | 0,765 | 0,940 | 0,843 | 83 |
+> | FIGHT | 0,616 | 0,755 | 0,679 | 323 |
+> | **Makro F1** | | | **0,804** | |
 >
 > Pencere başına çıkarım süresi 1,20 milisaniyedir.
 >
-> Etiket kalitesinin başarıma etkisi doğrudan ölçülmüştür. UR Fall
+> Etiket kalitesinin başarıma etkisi iki kez doğrudan ölçülmüştür. UR Fall
 > Detection kümesindeki düşme kliplerinin yaklaşık %40'ı düşme öncesi normal
 > yürüyüşten oluşmakta, buna rağmen klip düzeyinde tamamı FALL etiketi
-> almaktadır. Kümenin kendi **kare bazlı** etiketleri kullanıldığında FALL
-> sınıfının kesinliği 0,300'den 0,524'e, makro F1 ise 0,672'den 0,698'e
-> yükselmiştir. Bu bulgu, veri kümesi kalitesinin model mimarisi kadar
-> belirleyici olduğunu göstermektedir.
+> almaktadır. Kümenin kendi **kare bazlı** etiketleri kullanıldığında ilk
+> modelde FALL sınıfının kesinliği 0,300'den 0,524'e yükselmiştir. Aynı sorun
+> daha sonra CASIA kümesinde de saptanmıştır: ilk model, ayakta duran insanlara
+> ortanca 0,92 güvenle düşme kararı vermekteydi. Bu bulgu, veri kümesi
+> kalitesinin model mimarisi kadar belirleyici olduğunu göstermektedir.
 >
 > **4.1.2. Karar katmanı: kural, model ve hibrit karşılaştırması**
 >
 > Sistemin karar katmanı üç ayrı kipte ölçülmüştür: yalnızca eşik tabanlı
-> kural motoru, yalnızca TCN sınıflandırıcı ve ikisini birleştiren hibrit
-> hakem. Ölçüm, eğitimde hiç kullanılmamış tutma (holdout) klipleri
-> üzerinde yapılmıştır.
+> kural motoru, yalnızca öğrenilmiş modeller ve ikisini birleştiren hibrit
+> hakem. Ölçüm, eğitimde kullanılmamış kliplerde ve sistemin gerçek karar
+> kodu ile Spark süzgecinden sonra, olay düzeyinde yapılmıştır.
 >
-> | Kip | DP | YP | DN | Kesinlik | Duyarlılık | F1 |
-> |---|---|---|---|---|---|---|
-> | Kural | 13 | 6 | 31 | 0,68 | 0,30 | 0,41 |
-> | Model | 25 | 6 | 19 | **0,81** | 0,57 | **0,67** |
-> | Hibrit | **28** | 12 | **16** | 0,70 | **0,64** | **0,67** |
->
-> Tip bazında F1 değerleri:
->
-> | Anomali tipi | Kural | Model | Hibrit |
+> | Ölçüt | Kural | Model | Hibrit |
 > |---|---|---|---|
-> | Düşme (FALL) | 0,53 | 0,67 | **0,78** |
-> | Koşma (RUN) | 0,50 | **0,55** | 0,48 |
-> | Kavga (FIGHT) | 0,12 | **0,75** | **0,75** |
+> | Yakalanan düşme (GMDCSA-24, 38 klip) | 19 | 30 | **31** |
+> | Yakalanan koşu (BEHAVE, 5 olay) | **5** | 1 | **5** |
+> | Yakalanan kavga (BEHAVE, 6 olay) | 0 | **6** | **6** |
+> | **Toplam duyarlılık (49 olay)** | 0,49 | 0,76 | **0,86** |
+> | Yanlış düşme veren günlük klip (42 klip) | **2** | 8 | 8 |
+> | Etiketsiz olay, 64 dakikalık yürüyüş ve kalabalık görüntüsü | **18** | 35 | 49 |
 >
-> Kural motoru tek başına yüksek kesinlik üretmekte ancak duyarlılığı düşük
-> kalmaktadır (0,30); eşik tabanlı bir yaklaşımın yakalayabildiği durumlar
-> sınırlıdır. Öğrenilmiş model duyarlılığı 0,57'ye çıkarmış, hibrit hakem
-> ise 0,64 ile en yüksek değeri vermiştir. F1 açısından model ve hibrit
-> eşittir (0,67); aradaki fark, hibrit kipin yanlış negatifleri azaltıp
-> yanlış pozitifleri artırmasıdır. Güvenlik gözetimi bağlamında kaçırılan
-> bir olayın maliyeti gereksiz bir uyarınınkinden yüksek olduğundan, hibrit
-> kip varsayılan olarak seçilmiştir.
+> İki yaklaşım birbirini tamamlamaktadır. Kural motoru kavgayı hiç
+> yakalayamamakta, öğrenilmiş model ise beş koşunun yalnız birini
+> yakalamaktadır; hibrit hakem her iki açığı da kapatmaktadır. Bunun bedeli
+> yanlış alarmdır. Güvenlik gözetiminde kaçırılan bir olayın maliyeti gereksiz
+> bir uyarınınkinden yüksek kabul edildiğinden hibrit kip varsayılan olarak
+> seçilmiştir. Yanlış alarm sorunu bu çalışmada **azaltılmış, ancak
+> çözülmemiştir.**
 >
-> Kavga tespitindeki sıçrama, ölçümle saptanan bir tasarım hatasının
-> düzeltilmesinden kaynaklanmaktadır. Kural motorunun "karşılıklı uzuv
-> hızı" ölçütü, kavga eylemini normal hareketten ayırt edememektedir;
-> denenen her eşik değerinde normal davranış sınıfının oranı daha yüksek
-> çıkmıştır. Hakem katmanı modelin kavga kararını bu çalışmayan kuralın
-> onayına bağladığından, model kavgayı hiç üretememiştir. Yakınlık koşulu
-> uzuv hızından ayrıştırılarak modelin, iz yakın bir insan çiftinin parçası
-> olduğunda tek başına kavga kararı üretebilmesi sağlanmış ve duyarlılık
-> **0,07'den 0,80'e** yükselmiştir.
+> Tablodaki etiketsiz olayların tamamı yanlış alarm değildir: BEHAVE
+> kümesindeki etiketsiz koşu olaylarının bir bölümünde kişilerin gerçekten
+> koştuğu, zemin kalibrasyonuyla hesaplanan hızdan (2,9–5,0 m/sn) ve
+> görüntüden anlaşılmıştır. Etiketler ölçüm lehine değiştirilmemiştir. Koşu ve
+> kavga örneklerinin azlığı (5 ve 6) nedeniyle bu sınıflardaki tam yakalama,
+> kusursuzluk olarak yorumlanmamalıdır.
 >
-> **4.1.3. Alan farkı ve sınırlar**
+> Kavga tespiti, ölçümle saptanan iki tasarım hatasının düzeltilmesiyle
+> çalışır duruma gelmiştir. İlkinde, kural motorunun "karşılıklı uzuv hızı"
+> ölçütünün kavgayı normal hareketten ayırt edemediği görülmüş ve model kararı
+> bu ölçütten ayrıştırılmıştır. İkincisinde, tek kişinin iskeletini
+> değerlendiren modelin karşıdaki kişiyi görmediği için tokalaşma ile kavgayı
+> karıştırdığı anlaşılmıştır. Yakın her çifti 21 ortak öznitelikle (mesafe,
+> bileğin karşıdakinin gövdesine uzaklığı ve hızı gibi) değerlendiren küçük bir
+> model eklenmiş; görülmemiş kümede yanlış kavga olayı 46'dan 16'ya inmiş,
+> yakalanan kavga sayısı değişmemiştir.
 >
-> Tutma kliplerinde 0,81 kesinlik üreten model, üretim alanını temsil eden
-> 1080p ve 4K çözünürlüklü pilot kliplerde 12 yanlış düşme kararı
-> üretmektedir. Eğitim verisinin ağırlıklı olarak 320x240 çözünürlüklü
-> gözetim kayıtlarından oluşması, yüksek çözünürlüklü görüntülerde alan
-> kayması (domain shift) yaratmaktadır. Bu sonuç olduğu gibi raporlanmakta
-> ve tek ortalama altında gizlenmemektedir; iki kümenin ayrı tablolarda
-> verilmesinin nedeni budur.
+> **4.1.3. Sınırlar**
 >
-> Ek olarak, oyalanma (LOITERING) sınıfının duyarlılığı **ölçülememiştir**:
-> erişilebilen hiçbir açık veri kümesinde bu sınıfa ait olumlu örnek
-> bulunmamaktadır. Sınıf tanımlı ve kod düzeyinde çalışır durumdadır, yanlış
-> pozitif üretmemektedir; ancak duyarlılığı bilinmediğinden bu çalışmada
-> başarım iddiasında bulunulmamaktadır.
+> *Eğitim ortamına bağımlılık.* Sıradan kalabalık görüntüsünün eğitime
+> eklenmesi, aynı kameranın başka sahnelerinde yanlış kavga süresini 71
+> saniyeden 12 saniyeye indirmiş; hiç görülmemiş kamerada aynı kazanç
+> sağlanmamıştır. Yeni bir kameranın kendi görüntüsüyle uyarlanması gerekir.
+>
+> *Oyalanma (LOITERING).* Sınıfın duyarlılığı CAVIAR kümesinin alışveriş
+> merkezi görüntülerinde ölçülmüş ve düşük bulunmuştur: 17 olayın 3'ü.
+> Kaçırmaların başlıca nedeni kural değil tespittir; 80–110 piksel boyundaki
+> kişiler karelerin çoğunda bulunamamakta, 150 piksel üstündekiler ise
+> %96–100 oranında bulunmaktadır.
+>
+> *Yakın temas.* Tokalaşma ve sarılma gibi kavga olmayan yakın temaslarda
+> yanlış alarm sürmektedir (UT-Interaction, 60 klibin 33'ü).
+>
+> *Yöntem.* Test kümelerine tümüyle kör kalınmamıştır; bazı ölçütler (hareket
+> şartı, koşu eşiği) ilk test sonuçları görüldükten sonra seçilmiştir.
 >
 > **4.1.4. Gerçek zamanlılık ve kaynak kullanımı**
 >
@@ -183,6 +192,17 @@ diye sorarsa savunulabilir cevap yoktur. Bu yüzden değiştirilmelidir —
 > Öğrenilmiş karar katmanının maliyeti, toplam döngü süresinin yalnızca
 > %3,6'sıdır. Toplu çıkarım (batch inference) kullanımı kare başına çıkarım
 > süresini 14,45 ms'den 10,45 ms'ye düşürmüştür (4'lü grup).
+>
+> Bu tablo ilk gerçeklemeye aittir. Sonraki hızlandırmada çıkarım TensorRT
+> ile FP16 duyarlığa alınmış, kare yalnız bir kez küçültülmüş ve API
+> bağlantısı kalıcı yapılmıştır. Tek kamerada çıkarım 14–16 ms'den 8,0 ms'ye
+> inmiş, bütün servisler açıkken üç kameranın toplam hızı 42–47 FPS'ten 65
+> FPS'e çıkmıştır. Düşme sonuçları değişmemiştir. 4K çözünürlüklü klip de
+> artık kendi hızında (30 FPS) işlenebilmektedir.
+>
+> Tespitten alarma kadar geçen süre ortanca 7,6 saniyedir; bunun 5 saniyesi,
+> tek karelik gürültüyü eleyen oturum penceresinin tasarım gereği
+> beklemesidir.
 >
 > Dört kameranın tek süreçte eşzamanlı işlenmesiyle panel canlı görüntü
 > hızı 26,3 FPS ölçülmüştür. Karşılaştırma amacıyla, aynı işlevi iki ayrı
@@ -214,6 +234,29 @@ diye sorarsa savunulabilir cevap yoktur. Bu yüzden değiştirilmelidir —
 > saatte 1,3 GB (günde yaklaşık 31 GB) disk tüketmesi olmuştur. Bu sorun,
 > klip yaşı, kare yaşı ve toplam boyut tavanını birlikte uygulayan bir
 > saklama politikasıyla giderilmiştir.
+>
+> *(24 saatlik koşunun tablosu ve kamera başına olay sayıları buraya
+> eklenecek. 8 saatlik koşunun olay sayıları kullanılmaz.)*
+>
+> **4.1.6. Bilinen kişi tanıma**
+>
+> Kayıtlı kişiler için bildirim bastırılmaktadır; düşme ve bölgede koşma bu
+> kuralın dışındadır. ChokePoint kümesinde, bir kapıdan iki kez geçen 25 kişi
+> ile ölçülmüştür. Üç fotoğrafla kayıtta kapıdan geçenlerin tamamı, yüzün
+> yalnız 40–60 piksel göründüğü uzak karelerde %81'i tanınmış; kayıtsız bir
+> kişinin kayıtlı sanılma oranı dört kişilik galeride %1'in altında
+> kalmıştır. Tipik gözetim açısında yüz 9–17 piksel olduğundan yüz tanıma
+> yalnız kapı girişi gibi yakın kameralarda anlamlıdır. Kayıt ve sorgu aynı
+> gün alınmıştır; aylar arası değişim ölçülmemiştir.
+>
+> **4.1.7. Büyük dil modeliyle olay doğrulaması**
+>
+> Olayın üç karesi, yüzler bulanıklaştırılarak görüntü anlayan bir dil
+> modeline gönderilmekte ve olayın görülüp görülmediği sorulmaktadır. 122
+> olayda model, etiketsiz 56 olayın 27'sini reddetmiş; ancak gerçek 66 olayın
+> 3'ünü de (üçü de yatağa düşme) reddetmiştir. Ölçümden önce konan kural
+> gereği, gerçek olay kaçırıldığı için ret kararı olayı **silmemekte, yalnız
+> önemini bir basamak düşürmektedir.**
 
 ---
 
@@ -294,13 +337,16 @@ diye sorarsa savunulabilir cevap yoktur. Bu yüzden değiştirilmelidir —
 > benzerliğiyle arayan bir yeniden tanımlama (ReID) modülü geliştirilmiş ve
 > değerlendirilmiştir.
 >
-> Değerlendirme olumsuz sonuç vermiştir: tekrar giriş senaryosunda elde
-> edilen en iyi F1 değeri 0,15'tir. Bu düzeyde bir eşleştirme, kişileri
-> doğru bağlamak yerine yanlış bağlayacağı için modül **bilinçli olarak
-> üretim hattına dahil edilmemiştir.** Kod ve birim testleri, daha yüksek
-> çözünürlüklü kaynakla yeniden denenmek üzere depoda korunmaktadır.
-> Çalışmayan bir bileşeni sisteme dahil edip başarım iddiasında bulunmak
-> yerine, ölçüm sonucunun olduğu gibi raporlanması tercih edilmiştir.
+> Değerlendirme olumsuz sonuç vermiştir: pilot kliplerde tekrar giriş
+> senaryosunda elde edilen en iyi F1 değeri 0,15'tir. Kısıtın görüntü
+> çözünürlüğü olup olmadığı ChokePoint kümesinde yeniden sınanmıştır. Kişilerin
+> yaklaşık 360 piksel yüksek ve kıyafetlerinin aynı olduğu bu görüntülerde bile
+> 25 kişi arasından doğru kişi 75 sorgunun yalnız 40'ında ilk sırada
+> bulunmuştur. Kısıt çözünürlük değil modeldir ve modül **bilinçli olarak
+> üretim hattına dahil edilmemiştir.** Tekrar gelen kişiyi tanıma görevi yüz
+> tanımaya verilmiştir. Çalışmayan bir bileşeni sisteme dahil edip başarım
+> iddiasında bulunmak yerine, ölçüm sonucunun olduğu gibi raporlanması tercih
+> edilmiştir.
 >
 > **4.5.7. Vektör veritabanı: ayrı servis yerine matris araması**
 >
@@ -326,7 +372,9 @@ Bunlar kısa düzeltmelerdir, ayrı metin gerektirmez:
 | Kare boyutu | 640x480 | 960x540 (letterbox) |
 | EK D.1 veri sözlüğü | `detected_person_id`, `confidence_score`, `ai_generated_report`, `timestamp` | `track_ids`, `confidence`, `llm_report_tr`, `started_at` / `ended_at` |
 | §4.3 | "RTSP paket kayıpları ... aşılmıştır" | RTSP donanımı bulunmadığından sınanmamıştır |
-| Hedef: yanlış alarm < %10 | Tutmuş gibi | Ham aday düzeyinde tutmamıştır; süzgeç sonrası oran ölçülmemiştir |
+| Hedef: yanlış alarm < %10 | Tutmuş gibi | Tutmamıştır: süzgeçten sonra günlük hareket kliplerinin %19'unda (8 / 42) yanlış düşme vardır |
+| Metin geneli | "saha testi" | "açık veri kümeleriyle değerlendirme"; özgün çekim yapılmamıştır |
+| Yüz tanıma | Kapsam dışı ya da yok | Yapıldı ve ölçüldü (§4.1.6) |
 
 **EK D.1 için not:** sütun adlarını tezdeki adlara çekmek de bir
 seçenektir ve veritabanı şeması küçük olduğu için maliyeti düşüktür.

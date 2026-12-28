@@ -13,7 +13,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from scripts.soak_test import FIELDS, report  # noqa: E402
+import httpx  # noqa: E402
+import pytest  # noqa: E402
+
+from scripts.soak_test import FIELDS, report, sample  # noqa: E402
 
 
 def _csv(tmp_path: Path, rows: list[dict]) -> Path:
@@ -73,3 +76,12 @@ def test_eski_csv_sutunsuz_cokmez(tmp_path, capsys) -> None:
     assert report(path) == 0
     out = capsys.readouterr().out
     assert "UYARI" not in out and "olay sayisi" in out
+
+
+def test_hata_yaniti_olcumu_cokertmez(tmp_path) -> None:
+    """401 govdesi {"detail": ...}: onceden AttributeError ile 12. saatte
+    betik kapaniyordu; ana dongu yalniz httpx.HTTPError yakalar."""
+    http = httpx.Client(transport=httpx.MockTransport(
+        lambda r: httpx.Response(401, json={"detail": "suresi gecmis"})))
+    with pytest.raises(httpx.HTTPError):
+        sample("http://x", http, tmp_path, 0.0)

@@ -27,6 +27,7 @@ import cv2
 import httpx
 
 from stream.filters import session_passes
+from vision.api_auth import api_auth
 from vision.rules.engine import Candidate
 from vision.source import Frame, VideoSource
 from vision.stages.tracker import Track
@@ -237,10 +238,9 @@ class EvidenceWriter:
         # eslesmez (ASAMA6_PLAN.md SS8.2, 3 sn tolerans).
         self.epoch_base = epoch_base
         self._api_base_url = api_base_url.rstrip("/") if api_base_url else ""
-        self._headers = {"Authorization": f"Bearer {token}"} if token else {}
         # Kalici istemci: modul duzeyi httpx.get her cagrida yeni SSL baglami
         # kurar (~200 ms CPU, Asama 16'da olculdu); istemci bunu bir kez oder.
-        self._http = httpx.Client(headers=self._headers, timeout=5.0)
+        self._http = httpx.Client(auth=api_auth(self._api_base_url, token) if token else None, timeout=5.0)
         self._mongo_url = mongo_url
         self._mongo = None
         # vision/retention.py Retention'i; None ise budama yapilmaz (birim

@@ -99,7 +99,7 @@ def wants_loop(source_type: str, loop_requested: bool) -> bool:
 def build_run_command(names: list[str], sources: list[str], port: int, *,
                        settings_url: str, settings_token: str, loop: bool,
                        kafka: str = KAFKA_BOOTSTRAP, model: str = "",
-                       faces: bool = False) -> list[str]:
+                       faces: bool = False, storage_max_gb: float = 0.0) -> list[str]:
     """TEK surec, N kamera (Asama 10.3).
 
     Onceden kamera basina bir surec aciliyordu ve her surec kendi model
@@ -134,6 +134,8 @@ def build_run_command(names: list[str], sources: list[str], port: int, *,
         cmd += ["--model", model]
     if faces:
         cmd.append("--faces")
+    if storage_max_gb:
+        cmd += ["--storage-max-gb", str(storage_max_gb)]
     return cmd
 
 
@@ -171,6 +173,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--kafka", default=KAFKA_BOOTSTRAP,
                         help=f"aday olay yayini icin bootstrap (varsayilan {KAFKA_BOOTSTRAP})")
     parser.add_argument("--log-dir", default=LOG_DIR_DEFAULT)
+    parser.add_argument("--storage-max-gb", type=float, default=0.0,
+                        help="kanit deposu tavani (0 = vision.run varsayilani, 20 GB)")
     return parser.parse_args(argv)
 
 
@@ -296,7 +300,8 @@ def main(argv: list[str] | None = None) -> int:
     cmd = build_run_command(chosen, sources, port, settings_url=args.settings_url,
                              settings_token=token,
                              loop=any(wants_loop(t, not args.no_loop) for t in types),
-                             kafka=args.kafka, model=default_model(), faces=default_faces())
+                             kafka=args.kafka, model=default_model(), faces=default_faces(),
+                             storage_max_gb=args.storage_max_gb)
     log_path = log_dir / "vision.log"
     log_file = open(log_path, "w", encoding="utf-8")
     log_files = [log_file]

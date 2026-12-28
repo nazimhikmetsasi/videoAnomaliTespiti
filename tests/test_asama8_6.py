@@ -264,7 +264,9 @@ def test_build_run_command_includes_identity_port_and_loop() -> None:
     from scripts.run_pilot_cameras import build_run_command
 
     cmd = build_run_command(["fall_01"], ["data/pilot/fall_01.mp4"], 8003,
-                             settings_url="http://localhost:8000", settings_token="tok", loop=True)
+                             settings_url="http://localhost:8000", settings_token="tok", loop=True,
+                             storage_max_gb=5)
+    assert cmd[cmd.index("--storage-max-gb") + 1] == "5"
     assert "--camera-id" in cmd and "fall_01" in cmd
     assert "--ws-port" in cmd and "8003" in cmd
     assert "--loop" in cmd

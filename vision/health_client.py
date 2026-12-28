@@ -12,6 +12,7 @@ import threading
 import httpx
 import torch
 
+from vision.api_auth import api_auth
 from vision.evidence import MONGO_DB, default_mongo_url  # noqa: F401 (yeniden disari acilir)
 from vision.source import VideoSource
 
@@ -24,10 +25,9 @@ class HealthClient:
         self._camera_id = camera_id
         self._source = source
         self._interval = interval
-        self._headers = {"Authorization": f"Bearer {token}"} if token else {}
         # Kalici istemci: modul duzeyi httpx.get her cagrida yeni SSL baglami
         # kurar (~200 ms CPU, Asama 16'da olculdu); istemci bunu bir kez oder.
-        self._http = httpx.Client(headers=self._headers, timeout=5.0)
+        self._http = httpx.Client(auth=api_auth(base_url, token) if token else None, timeout=5.0)
         self._mongo_url = mongo_url
         self._mongo = None
         # StreamServer gercekten acikken gercek port, kapaliyken None --

@@ -5,7 +5,8 @@ Kaynak belgeler: `TEZ FİNAL RAPORU` (2026-06-14), `tez planlama.docx`
 `TEST_CHECKLIST.txt` (v1), `tez projesi eklenebilecek geliştirilebilcek
 şeyler.docx` (öneri listesi).
 
-Denetlenen kod: bu depo (v2), commit `92f4d01`.
+Denetlenen kod: bu depo (v2), commit `92f4d01`. 2026-12-28'de bitmiş
+sistemle yeniden denetlendi; değişen satırlar güncellendi.
 
 Üç ayrı uyumsuzluk türü var ve **karışmamaları önemli**:
 
@@ -50,7 +51,7 @@ Bu grup gerçek risk taşıyor.
 | MSE | 0.0467 | Aynı sebeple üretilemez |
 | RMSE | 0.2161 | Aynı sebeple üretilemez |
 | R² (belirlilik katsayısı) | 0.9412 | **Üretilemez.** Regresyon modeli yok; sistem sınıflandırma yapıyor |
-| Yanlış alarm oranı < %10 hedefi | 5.1 | **Tutmuyor:** pilot kümede kural kesinliği 0.11, yani ham aday düzeyinde yanlış alarm oranı çok yüksek. Spark süzgecinden sonraki oran ayrıca ölçülmedi |
+| Yanlış alarm oranı < %10 hedefi | 5.1 | **Tutmuyor.** Süzgeçten sonra, eğitimde görülmeyen kişilerin 42 günlük hareket klibinin 8'inde (%19) yanlış düşme var; 64 dakikalık yürüyüş ve kalabalık görüntüsünde 49 etiketsiz olay (`docs/TEZ.md` §4.8) |
 | "FPS ~30" beklentisi | 1. satır | 4 kamerada **26.3**, tek kamerada 20.9–33.5 (klip çözünürlüğüne göre) — hedefe yakın, ölçülü |
 
 Raporun 4.1 bölümü bu dört istatistiği "elde edilen bulgular" diye
@@ -82,19 +83,16 @@ değerleridir.**
 | Faz | Kapsam | v2'deki durum |
 |---|---|---|
 | Faz 1 | RUN, FALL, ZONE_VIOLATION, RUN_ZONE + **Kur/Bırak** | **Tamam** ve üstüne çıkıldı: 7 sınıf tanımlı, FIGHT/LOITERING/WRONG_DIRECTION eklendi; Kur/Bırak Aşama 12.3'te yapıldı |
-| Faz 2 | **Kişi ayırt: bilinen yüz / izin listesi**, kritik filtre, bunların Kur/Bırak ile birlikte çalışması | **Yok** ve kapsam dışı bırakıldı |
-| Faz 3 | Olay sınıfı / aksiyon tanıma | **Tamam:** TCN sınıflandırıcı + hibrit hakem (Aşama 9), FIGHT duyarlılığı 0.80'e çıkarıldı (Aşama 11). LOITERING tanımlı ama duyarlılığı ölçülemedi |
+| Faz 2 | **Kişi ayırt: bilinen yüz / izin listesi**, kritik filtre, bunların Kur/Bırak ile birlikte çalışması | **Tamam** (Aşama 15): rızalı kayıt, yüz tanıma, kritik filtre. ChokePoint'te ölçüldü (`docs/TEZ.md` §4.9). Bastırma yolu canlıda koşmadı, birim testleriyle sınandı |
+| Faz 3 | Olay sınıfı / aksiyon tanıma | **Tamam:** TCN + kavga için çift modeli + hibrit hakem. Açık veride düşme 31/38, koşu 5/5, kavga 6/6; oyalanma 3/17 |
 
 **Düzeltme:** bu tablo önce "Evde / Koruma modu"nu Faz 2'ye yazıyordu.
 `TEZ_KAPSAM.txt` satır 19'a göre mod **Faz 1**'e aittir ("Kur/Bırak: Evde =
 bildirim yok, Koruma = alarm"); Faz 2 olan, modun bilinen kişi ve kritik
 filtreyle **birlikte** çalışmasıdır (satır 49). Mod Aşama 12.3'te yapıldı.
 
-Faz 2'nin kalan kısmı (yüz tanıma) bilinçli olarak kapsam dışı bırakıldı:
-ayrı model, ayrı veri kümesi ve KVKK/rıza gereksinimi doğurur, üstelik
-doğrulaması için etiketli yüz verisi gerekir ve yoktur. Aynı ailedeki ReID
-zaten ölçülüp terk edilmişti (tekrar girişte en iyi F1 0.15); yüz tanıma
-ondan zordur. Tez metninde kapsam dışı ilan edilecektir.
+Faz 2'nin yüz tanıma kısmı ilk denetimde kapsam dışı bırakılmıştı; Aşama
+15'te yapıldı. Tez metninde kapsam dışı **denmeyecek**.
 
 ---
 
@@ -108,17 +106,20 @@ ondan zordur. Tez metninde kapsam dışı ilan edilecektir.
 | Modül başına gecikme dağılımı | **Var ve ölçüldü** — `docs/TEZ.md` § 2 |
 | Ablation çalışması | **Var** ama önerilen eksende değil: öneri "hafif poz sezgiseli vs ağır 3D-CNN" diyor, yapılan "kural vs TCN vs hibrit" |
 | Olay tetiklemeli (event-driven) ReID + durum makinesi | **Yok.** ReID her karede çalışıyor. Ölçüldü: takip aşaması kare başına 8.4 ms ve ReID'yi kapatmak 4 kamerada 11.7 → 15.2 FPS kazandırıyor. Yani önerinin işaret ettiği tasarruf **gerçek ve ölçülü** |
-| Qdrant vektör veritabanı + tekrar giriş tespiti | **Yok.** `docs/DURUM.md`'de "kadrajdan çıkıp geri giren kişi yeni ID alıyor" diye açık soru olarak duruyor |
-| "En iyi kare" seçimi (Laplacian bulanıklık) | **Yok** |
-| Homografi / kuşbakışı düzlem dönüşümü | **Yok.** Aynı sorunu (perspektif) ölçek-normalizasyonla çözüyoruz; homografi daha güçlü ama kamera kalibrasyonu ister |
-| Kosinüs eşik taraması (0.65/0.75/0.85) | **Yok** — ReID eşiği hiç taranmadı |
+| Qdrant vektör veritabanı + tekrar giriş tespiti | **Ölçüldü, alınmadı.** Görünümle yeniden tanıma yetersiz (`docs/TEZ.md` §4.9); tekrar gelen kişiyi yüz tanıma bağlıyor. Qdrant yok: galeri birkaç yüz vektör |
+| "En iyi kare" seçimi (Laplacian bulanıklık) | **Kısmen** — yüz tanıma iz başına en iyi 5 örneğin ortalamasını kullanıyor; Laplacian yok |
+| Homografi / kuşbakışı düzlem dönüşümü | **Var** (Aşama 17) — panelde dört noktayla zemin kalibrasyonu, isteğe bağlı; koşu için 2,0 m/sn alt sınırı. BEHAVE'de etiketsiz koşu 19 → 9 olay |
+| Kosinüs eşik taraması (0.65/0.75/0.85) | **Yapıldı** — ReID'de 0,75 aynı kişinin %40'ını, farklı kişilerin %8'ini bağlıyor; yüzde 0,40 / 0,45 / 0,50 karşılaştırıldı |
 | UCF-Crime / ShanghaiTech | Bilinçli **elendi** — ölçüldü: `uccrime` klipleri kesilmemiş, süre medyanı 92.7 sn, pencere etiketi anlamsız olurdu |
 | UR Fall Detection | **Kullanıldı** — üstelik kümenin kendi kare bazlı etiketiyle |
-| Market-1501 / MSMT17 | **Yok** — ReID doğrulaması hiç yapılmadı |
+| Market-1501 / MSMT17 | **Yok** — ReID bunun yerine ChokePoint'te doğrulandı (25 kişi) |
 
 ---
 
 ## E. Sıralı öneri listesi
+
+> 2026-12-28: 3, 4, 5 ve 6 yapıldı. Kalan yalnız metin işleri: 1, 2 ve 7;
+> 1 ile 2'nin hazır metni `docs/TEZ_METIN.md`'de.
 
 Tez değeri ÷ emek oranına göre:
 

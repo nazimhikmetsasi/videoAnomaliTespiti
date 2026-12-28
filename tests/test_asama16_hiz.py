@@ -221,7 +221,7 @@ def test_settings_client_kalici_istemci(monkeypatch):
     client._poll_once()
     client._poll_once()
     assert used == [http] * 4 and client.failures == 4
-    assert http.headers["Authorization"] == "Bearer t"
+    assert http.auth is not None        # jeton: tests/test_api_auth.py
     client.stop()
     assert http.is_closed
 

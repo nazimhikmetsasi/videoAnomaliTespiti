@@ -22,6 +22,7 @@ import time
 import httpx
 import numpy as np
 
+from vision.api_auth import api_auth
 from vision.face import gallery_from_api
 from vision.rules.engine import RuleEngine, Zone
 
@@ -87,10 +88,9 @@ class SettingsClient:
         self._camera_id = camera_id
         self._engine = engine
         self._interval = interval
-        self._headers = {"Authorization": f"Bearer {token}"} if token else {}
         # Kalici istemci: modul duzeyi httpx.get her cagrida yeni SSL baglami
         # kurar (~200 ms CPU, Asama 16'da olculdu); istemci bunu bir kez oder.
-        self._http = httpx.Client(headers=self._headers, timeout=5.0)
+        self._http = httpx.Client(auth=api_auth(base_url, token) if token else None, timeout=5.0)
         self.applied = 0
         self.zones_applied = 0
         self._zones_sig: tuple | None = None

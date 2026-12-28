@@ -2173,7 +2173,7 @@ kişilik ev galerisi (rastgele seçimlerle) için:
   0,25 puan. 25 kişilik galeride 0,40'ta yabancı 75 izin 3'ü.
 - Hiçbir iz başka bir kayıtlı kişiyle karıştırılmadı (75 / 75).
 - **Kayıtta en az 3 fotoğraf öneriliyor:** uzakta 0,65 → 0,81. Panel notu
-  yeni tasarıma eklenecek (B8).
+  eklenmedi (B8).
 - Yüzü küçültülmüş kareyle yapılan eski tarama iyimserdi: küçültülmüş 40
   px'te 0,99, gerçekten uzaktaki 40–50 px karede 0,79. Uzak yüz yalnız
   küçük değil, bulanık ve başka açıda.
@@ -2266,19 +2266,60 @@ dokunulmadı.
   reddediliyor, geçerli fotoğraf kaydoluyor, silince gömme de siliniyor),
   kritik filtre, bölge çizimi, zemin kalibrasyonu, hareketli kamera
   anahtarı, "BÖLGELER ASKIDA" rozetinin görünmesi ve kaybolması.
-- **Bulunan kusurlar.** Panel aynı gün ayrı bir işte yeniden tasarlandığı
-  için düzeltmeler buraya alınmadı, o işe devredildi:
-  - Yeni tasarımda çözülmüş: "Kişiler" bağlantısı 12 sayfanın 7'sinde
-    hiç çıkmıyordu; Canlı İzleme'de sabit yazılmış sahte değerler vardı
-    (Olaylar "12", "CPU: 34%", "MEM: 12GB").
-  - **Açık:** "BÖLGELER ASKIDA" rozeti kamera adının altında kalıp
-    görünmüyor (`frontend/js/index.js`, `hold.className`: `top-2` yerine
-    `bottom-2`).
-  - **Açık:** kalibrasyon panelinde nokta adları ile "Kaydet" ve "Temizle"
-    yazıları koyu zeminde okunmuyor (`frontend/js/bolgeler.js`,
-    `calibPanel.className` içine `text-on-surface`).
-  - **Açık:** Kişiler'de "en az 3 fotoğraf önerilir" notu (B6).
-- Yeni tasarım bittikten sonra bu deneme bir kez daha yapılmalı.
+- **Yeni tasarım (Mercek) aynı gün geldi** ve aynı yolla bir kez daha
+  denendi: 13 ekranın 12'si gezildi (giriş açık oturumla atlandı), panel
+  testleri geçiyor (60 / 60). Eski tasarımda görülen dört kusur (menüde
+  eksik "Kişiler", görünmeyen "BÖLGELER ASKIDA" rozeti, okunmayan
+  kalibrasyon yazıları, Canlı İzleme'deki sahte değerler) giderilmiş.
+- **Açık kalan dört küçük iş** (şablondan kalma sabit yazılar):
+  - Kamera Detay: "Model Aktif: YOLOv8-Custom". Gerçek model YOLO26s-pose.
+  - Analitik: "Son 7 Gün (12 Eki - 19 Eki)", tarih sabit.
+  - Olaylar: sayfa düğmeleri kaç olay olursa olsun "1 2 3 ... 5".
+  - Kişiler: "en az 3 fotoğraf önerilir" notu yok (B6).
+
+### B9 — bitmiş sistemde kural / model / hibrit (2026-12-28)
+
+Tezdeki karar tablosu ilk modele aitti. Son sistem, eğitimde görülmeyen
+kliplerde gerçek karar kodu + olay sınırlayıcı + Spark süzgeciyle ölçüldü
+(kayıtlı izler; betik `D:/veri/anomali/b1/uckip.py`, git dışı):
+
+| | kural | model | hibrit |
+|---|---|---|---|
+| düşme, kişi 3–4 | 19 / 38 | 30 / 38 | **31 / 38** |
+| koşu, BEHAVE | 5 / 5 | 1 / 5 | **5 / 5** |
+| kavga, BEHAVE | 0 / 6 | 6 / 6 | **6 / 6** |
+| günlük klipte yanlış düşme | 2 / 42 | 8 / 42 | 8 / 42 |
+| etiketsiz olay, 64 dakika (BEHAVE + koridor) | 18 | 35 | 49 |
+
+Hibrit sayıları B2, B4 ve B5 ile aynı. Tez belgeleri (`TEZ.md` §4.8–4.11,
+`TEZ_METIN.md`, `TEZ_UYUM.md`) bitmiş sisteme göre güncellendi.
+
+### 18 hazırlığı — oturum süresi hatası (2026-12-28)
+
+**24 saatlik koşu 12. saatte bozulacaktı.** API jetonu 720 dakikada doluyor;
+görü süreci ve `soak_test.py` yenilemiyordu. Dolunca eşik, bölge ve kalp
+atışı istekleri 401 alır, kamera panelde çevrimdışı görünür, kanıt klipleri
+olaylara bağlanmaz; ölçüm betiği `AttributeError` ile kapanırdı. 8 saatlik
+koşu bu yüzden göremedi. Spark'taki aynı hata 12.2'de düzeltilmişti.
+
+- `vision/api_auth.py`: 401 gelince bir kez yeniden giriş; üç istemci tek
+  kimliği paylaşır. Giriş başarısızsa 15 dakika beklenir (API 10 hatada
+  hesabı kilitliyor). Parola `ADMIN_PASSWORD` ortam değişkeninden; yoksa
+  eski davranış.
+- `soak_test.py` aynı kimliği kullanır, hata yanıtını ölçüm saymaz.
+- Gerçek programda, süre 1 dakikaya indirilmiş yalıtılmış kopyada 4 dakika
+  denendi: 49 kanıt ve 44 kalp atışının hepsi kabul edildi, ölçümde boşluk
+  yok.
+- **Disk:** C: sürücüsünde 12 GB boş, kanıt tavanı 20 GB idi; koşu diski
+  doldurabilirdi. `run_pilot_cameras.py --storage-max-gb` eklendi.
+
+Koşu (uyku kapalı, Windows Update ertelenmiş, yığın ayakta), iki ayrı
+pencerede:
+
+```bash
+venv/Scripts/python.exe scripts/run_pilot_cameras.py --cameras webcam_01,zone_01,run_01,fall_01 --storage-max-gb 5
+venv/Scripts/python.exe scripts/soak_test.py --hours 24 --csv logs/soak_24saat.csv
+```
 
 ---
 
@@ -2286,10 +2327,10 @@ dokunulmadı.
 
 **Saha çekimi kalktı (2026-12-28): 14B açık veriyle yapılıyor.** Sıra:
 
-1. Yeni panel tasarımı bitince tarayıcı denemesini yinelemek (B8'deki üç
-   açık madde).
-2. 18: 24 saatlik kesintisiz koşu.
-3. 19: tez metni ("saha" değil "açık veri kümeleri").
+1. 18: 24 saatlik kesintisiz koşu (komutlar "18 hazırlığı"nda).
+2. Panelde kalan dört küçük iş (B8).
+3. 19: tez metni; metin hazır, 24 saatlik koşunun tablosu ve Word
+   belgesine aktarma kaldı ("saha" değil "açık veri kümeleri").
 
 Ayrıntı: "Aşama 14B". Aşağıdaki çekim adımları geçersiz, geçmiş için
 duruyor.
@@ -2504,6 +2545,7 @@ Panel `http://localhost:8000`, kullanıcı `admin`, şifre `.env`'deki
 | 2026-12-01 | Koruma yalnız "hareketli kamera" işaretlilerde | Sabit kamerada kazancı yok; gece/gündüz geçişinde bölge alarmlarını susturma riski var |
 | 2026-12-01 | Koruma 1 sn kararlılık şartı kısaltılmadı | `zone_01`'de hareketin ilk 1,5 sn'sinde 37 bölge adayı kalıyor; eşik klibe uydurulmaz |
 | 2026-12-28 | Saha çekimi yerine açık veri kümeleri | Kullanıcının çekim olanağı yok; kümeler eğitimde kullanılmadı, daha çok kişi ve sahne var. Bedeli: gerçek kamera ve 25 sn yerde kalma ölçülmüyor |
+| 2026-12-28 | Görü istemcileri 401'de kendisi yeniden giriş yapar | Jeton 12 saatte doluyor, 24 saatlik koşu yarıda bozulurdu |
 | 2026-12-28 | Gemini doğrulaması `onem` kipinde kalıyor, `iptal` açılmıyor | 122 olayda yanlışın 27 / 56'sını siliyor ama 66 gerçek olayın 3'ünü de; kural önceden yazılıydı (B7) |
 | 2026-12-28 | Doğrulama görselinde iki ek örtme katmanı | İzleyici kişiyi kaçırınca yüz açık gidiyordu (B7) |
 | 2026-12-28 | Yüz eşikleri 0,40 / 0,30 / 40 px kaldı; kayıtta en az 3 fotoğraf öneriliyor | 25 kişiyle ölçüldü: 0,45 uzakta tanımayı 0,81 → 0,67 düşürüyor. Bedeli: yabancıyı bilinen sayma %0,7 (4 kişilik ev) |

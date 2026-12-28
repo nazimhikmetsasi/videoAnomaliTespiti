@@ -8,9 +8,11 @@ hangi aşamada ve hangi koşulda ölçüldüğüyle birlikte. Ayrıntılı gerek
 Görü süreci host'ta native çalışır; PostgreSQL, MongoDB, Kafka, Spark ve API
 Docker'dadır.
 
-**Kaynaklar:** IP/güvenlik kamerası donanımı yoktur. Tüm ölçümler
-dizüstünün kendi kamerası ve `data/pilot/` altındaki altı klip üzerinde
-alınmıştır. RTSP yolu kodda mevcuttur (`vision/source.py`) ama hiç
+**Kaynaklar:** IP/güvenlik kamerası donanımı yoktur ve kendi çekimimiz
+yapılmamıştır. Hız ve gecikme ölçümleri dizüstünün kendi kamerası ile
+`data/pilot/` altındaki altı klipte, doğruluk ölçümleri ayrıca beş açık veri
+kümesinde (§4.8–4.11) alınmıştır. **Metinde "saha" denmez, "açık veri
+kümeleri" denir.** RTSP yolu kodda mevcuttur (`vision/source.py`) ama hiç
 denenmemiştir — bu, sonuçların açık bir sınırıdır.
 
 ---
@@ -23,14 +25,14 @@ denenmemiştir — bu, sonuçların açık bir sınırıdır.
 | GPU çıkarım / kare | 2 model geçişi | 1 geçiş | 1 geçiş |
 | Eşik değişimi | `.env` + restart | panelden anında | panelden, ~1 sn |
 | Kanıt | 1 JPEG | mp4 klip + JPEG | mp4 + JPEG |
-| Anomali sınıfı sayısı | 4 | 7 | 7 tanımlı; FIGHT duyarlılığı **0.80**, LOITERING ölçülemedi |
+| Anomali sınıfı sayısı | 4 | 7 | 7 tanımlı; açık veride düşme 31/38, koşu 5/5, kavga 6/6, oyalanma 3/17 (§4.8) |
 | Eşik taşınabilirliği | piksel, kameraya bağımlı | ölçek-normalize | ölçek-normalize |
 | 4 GB VRAM'de kamera | 1–2 | 3–4 | **4 eşzamanlı** |
-| En büyük dosya | `pipeline.py` 435 satır | < 150 satır | tutmadı: `vision/camera.py` 421 satır |
-| Karar kaynağı | yalnız kural | kural + model + hibrit | hibrit F1 **0.67** > kural 0.41 |
+| En büyük dosya | `pipeline.py` 435 satır | < 150 satır | tutmadı: `vision/camera.py` 542 satır |
+| Karar kaynağı | yalnız kural | kural + model + hibrit | açık veride yakalanan olay: kural 24/49, hibrit **42/49** (§4.8) |
 
-Tutmayan tek hedef dosya boyutudur ve olduğu gibi raporlanır. LOITERING
-duyarlılığı ölçülemedi (hiçbir kümede olumlu örnek yok). Gerekçeler § 6'da.
+Tutmayan hedef dosya boyutudur ve olduğu gibi raporlanır. Oyalanma ilk kez
+açık veride ölçülebildi ve düşük çıktı (3/17). Gerekçeler § 6'da.
 
 ---
 
@@ -61,6 +63,22 @@ Gerçek FPS 20.9. TCN hakeminin bedeli döngünün **%3.6**'sı.
 | 8 | 10.42 |
 
 Batch 4'ten sonra kazanç yok. Çoklu kamerada tur başına tek çağrı yapılır.
+
+### Sonraki hızlandırma (Aşama 16)
+
+Yukarıdaki iki tablo 16'dan öncesine aittir. 16'da üç değişiklik yapıldı:
+kare bir kez küçültülüyor, API istemcisi kalıcı, çıkarım TensorRT FP16.
+
+| Ölçüt | önce | sonra |
+|---|---|---|
+| Çıkarım, tek kamera (`fall_01`) | 14,2–15,8 ms | **8,0 ms** |
+| Tam yığın, 3 kamera, toplam FPS | 42,5–46,8 | **65,4–65,5** |
+| 4K klip (`run_01`), hat FPS | 15,3–19,4 | **29,5–29,9** |
+| 4K klip, gerçek zamandan geri kalma | 49–87 sn | **0,1 sn** |
+
+TensorRT ile düşme sonuçları birebir aynı kaldı; holdout'ta tek fark bir
+fazla yanlış koşu adayıdır. Tam yığının "önce" ve "sonra" değerleri ayrı
+serilerde ölçüldü; makine kayması (%5,5) çıkarılınca kazanç kabaca %37'dir.
 
 ---
 
@@ -227,8 +245,16 @@ işlenme anı sahnedeki anı temsil etmez. Bu nedenle ölçüm yalnızca kaynağ
 akıtılamazsa ölçüm otomatik olarak geçersiz işaretlenir (gecikmenin koşu
 boyunca büyümesi sınanır).
 
-Kullanılan donanımda 3840x2160 çözünürlüklü kaynak kendi kare hızında
-işlenememektedir; bu çözünürlükte gecikme ölçülememiştir.
+3840x2160 kaynak ilk ölçümlerde kendi kare hızında işlenemiyordu. Aşama
+16'dan sonra işlenebiliyor (geri kalma 0,1 sn) ve tespit → alarm medyanı
+7,0–7,2 saniyedir.
+
+**Uzun süren olaylar.** Spark oturumu ancak sessizlikten sonra kapandığı
+için kesintisiz aday üreten olaylarda (yasak bölgede duran kişi, uzun kavga)
+alarm olay bitince geliyordu. Artık iz ve tip başına ilk 3 saniyelik aday
+gönderilip olay sürdükçe susuluyor. Canlı yığında, kişinin 14,4–42,1 sn
+arasında içeride kaldığı klipte bölge alarmı 50,2. saniye yerine **24,6.**
+saniyede geldi.
 
 ---
 
@@ -236,6 +262,10 @@ işlenememektedir; bu çözünürlükte gecikme ölçülememiştir.
 
 Aşamanın onay kriteri. `eval/tcn_eval.py`, üç mod × iki küme. **Tek ortalama
 verilmez**, çünkü alan farkı ancak iki tabloyu ayrı tutunca görünür.
+
+> **Hangi tablo hangi sisteme ait?** §4.1–4.4 ilk modele, §4.5 kare hızından
+> bağımsız ikinci modele aittir ve gelişimi gösterir. **Bitmiş sistemin
+> doğruluğu §4.8'dedir**; tezin sonuç cümleleri oradan alınmalıdır.
 
 ### 4.1 Holdout klipler (eğitim dışı, klip bazlı)
 
@@ -290,6 +320,20 @@ bbox-normalize x/y, 17 güven, centroid hızı). Bölme klip bazlı %80/%20.
 | **makro F1** | | | **0.698** | |
 
 Pencere başına çıkarım **1.20 ms**.
+
+**Son model (Aşama 14B, B2).** Aynı mimari; eğitim kümesi §5'te. Doğrulama
+klipleri, özgün kare hızı:
+
+| Sınıf | Kesinlik | Duyarlılık | F1 | Doğrulama penceresi |
+|---|---|---|---|---|
+| NORMAL | 0.934 | 0.895 | 0.914 | 1761 |
+| FALL | 0.840 | 0.730 | 0.781 | 137 |
+| RUN | 0.765 | 0.940 | 0.843 | 83 |
+| FIGHT | 0.616 | 0.755 | 0.679 | 323 |
+| **makro F1** | | | **0.804** | |
+
+İki tablo doğrudan karşılaştırılamaz: doğrulama kümesine yeni kümelerin
+klipleri girdi. Son sistemde kavga kararını bu model değil çift modeli verir.
 
 Etiket düzeltmesinin ölçülen etkisi: URFD düşme klibinin ~%40'ı düşme öncesi
 yürüyüştür ve başlangıçta bunlar da FALL etiketi alıyordu. Kaynağın kendi
@@ -417,7 +461,8 @@ değerlendirmede ise yalnız tutulan kareleri; bu fark B2'ye dahildir.
 ## 4.6 Düşme sonrası izleme: "kalkamadı" (Aşama 13.4)
 
 > Taslak (2026-11-26). Tasarım `docs/ASAMA13_4_PLAN.md`, ölçümler
-> `docs/DURUM.md` "Aşama 13.4". Saha doğrulaması Aşama 14'te eklenecek.
+> `docs/DURUM.md` "Aşama 13.4". Açık veri kümelerinde 25 sn yerde kalan
+> kimse yok (en uzunu ~17 sn); karar yalnız deneme klipleriyle sınandı.
 
 **Sorun.** FALL kuralı ve TCN anlık bir darbeyi yakalar; düşmeden sonra ne
 olduğuna bakılmaz. Oysa yaşlı bakımında asıl tehlike düşmenin kendisi
@@ -474,10 +519,10 @@ mesajlarla denendi: sonuç bekletildi, olay yazılınca uygulandı.
 
 **Sınırlar.**
 - Sabitler sensör çalışmasından ve vücut oranlarından alındı; kameraya
-  özgü doğrulama sahada yapılacak (Aşama 14).
+  özgü doğrulama yapılamadı (uygun açık veri bulunamadı).
 - Eğik ve tepeden görünümde yatan kişinin kutusu geniş görünmeyebilir;
   CASIA'nın eğik görünüm kliplerinin birinde kişi yatay sınıflanmadı ve
-  sonuç verilmedi. Zemin kalibrasyonu Aşama 17'de.
+  sonuç verilmedi.
 - Yerde dik oturan ve kalkamayan kişi "belirsiz" alır.
 - İz kaybolunca düşme yerinde beliren bir yardımcı devralınıp ayakta
   görülürse sonuç "kalktı" olur.
@@ -485,7 +530,7 @@ mesajlarla denendi: sonuç bekletildi, olay yazılınca uygulandı.
 ## 4.7 Yön ihlali ve bölgede koşma (Aşama 13.5)
 
 > Taslak (2026-11-26). Tasarım `docs/ASAMA13_5_PLAN.md`, ölçümler
-> `docs/DURUM.md` "Aşama 13.5". Saha doğrulaması Aşama 14'te.
+> `docs/DURUM.md` "Aşama 13.5". Yalnız pilot kliplerle sınandı.
 
 **Yön ihlali.** Panelde bir bölge ve o bölgede izin verilen yön (ok)
 çizilir. Ayağı bölgede olan kişinin son 1 sn'deki net yer değiştirmesi,
@@ -521,16 +566,157 @@ yazıldı.
 
 **Sınırlar.**
 - Hareketli kamerada görüntü kayar ve yön ihlali üretir (`zone_01`'in 28.
-  saniyeden sonrası). Koruma Aşama 17'de.
-- Sabitler yürüme biyomekaniğinden; saha doğrulaması Aşama 14'te.
+  saniyeden sonrası). Koruma §4.10'da.
+- Sabitler yürüme biyomekaniğinden; etiketli yön ihlali verisiyle
+  doğrulanmadı.
 - Koşarak yasak bölgeye giren kişi hem bölge ihlali hem bölgede koşma
   olayı üretir; olay birleştirme yapılmadı.
+
+---
+
+## 4.8 Açık veri kümeleriyle değerlendirme (Aşama 14B) — bitmiş sistem
+
+Kendi çekimimiz yerine, önceden etiketlenmiş ve başka araştırmacıların
+çektiği kümeler kullanıldı. Üstünlüğü: etiketi biz koymadık ve ölçüm
+yinelenebilir. Eksiği: kullanıcının kendi kamerasını temsil etmez.
+
+| küme | görüntü | bu çalışmadaki görevi |
+|---|---|---|
+| GMDCSA-24 | 160 klip (79 düşme, 81 günlük hareket), ev içi | kişi 1–2 eğitim, **kişi 3–4 test** |
+| BEHAVE | 8 klip, açık alan, 5 koşu + 6 kavga etiketi | **yalnız test** (etiketli 6 klip, 35,4 dk) |
+| CAVIAR koridor | 52 klip, alışveriş merkezi | yarısı eğitim (NORMAL), **yarısı test** (28,9 dk) |
+| Surveillance Camera Fight | 300 klip, güvenlik kamerası | çift modeli eğitimi ve küme dışı sınama |
+| ChokePoint P1E | 25 kişi, 3 kamera | yüz tanıma ve ReID (§4.9) |
+
+**Kural / model / hibrit, eğitimde görülmeyen klipler.** Olay düzeyi:
+gerçek karar kodu ve Spark süzgecinden sonra. "Etiketsiz": aynı türden bir
+etiketle (±1 sn) örtüşmeyen olay.
+
+| | kural | model | hibrit |
+|---|---|---|---|
+| düşme, GMDCSA-24 (38 klip) | 19 | 30 | **31** |
+| koşu, BEHAVE (5 olay) | **5** | 1 | **5** |
+| kavga, BEHAVE (6 olay) | 0 | **6** | **6** |
+| **yakalanan, toplam (49)** | 24 (0,49) | 37 (0,76) | **42 (0,86)** |
+| günlük klipte yanlış düşme (42 klip) | **2** | 8 | 8 |
+| BEHAVE, 35,4 dk: etiketsiz düşme / koşu / kavga | 0 / 13 / 1 | 5 / 10 / 15 | 5 / 19 / 16 |
+| koridor, 28,9 dk: etiketsiz düşme / koşu / kavga | 3 / 1 / 0 | 0 / 2 / 3 | 3 / 3 / 3 |
+
+- İki yol birbirini tamamlıyor: kural kavgayı hiç, model koşuyu neredeyse
+  hiç yakalamıyor. Hibritin gerekçesi budur.
+- Bedeli yanlış alarm: 64 dakikalık yürüyüş ve kalabalık görüntüsünde
+  etiketsiz olay kuralda 18, modelde 35, hibritte 49. Yanlış alarm **çözülmüş
+  değildir**.
+- BEHAVE'deki etiketsiz koşuların bir bölümü gerçekten koşan, etiketlenmemiş
+  kişilerdir: zemin kalibrasyonu açılınca 19 olay 9'a iniyor, kalan 9'un hızı
+  2,9–5,0 m/sn. Etiketler değiştirilmedi.
+- Kesinlik ve F1 verilmiyor: uzun bir kavga birden çok doğru olay ürettiği
+  için olay düzeyi kesinlik olduğundan iyi görünür.
+- 5 koşu ve 6 kavga azdır; "5/5" ve "6/6" kusursuzluk değil, örneğin
+  küçüklüğü olarak okunmalıdır.
+
+**Oyalanma.** İlk kez ölçüldü (CAVIAR koridor, 17 olay): **3 / 17**. Ölçüm,
+kuralın canlıda hiçbir zaman olaya dönüşemediğini de gösterdi: aday 10
+saniyede bir üretiliyor, Spark 3 saniyelik oturumda en az iki aday istiyordu
+(0 / 17). Düzeltmeden sonra kalan kaçırmaların başlıca nedeni tespit:
+80–110 px boyundaki kişiler karelerin çoğunda bulunamıyor, 150 px
+üstündekiler %96–100 bulunuyor (kaynak 384x288).
+
+**Doğruluğu değiştiren üç bulgu**
+
+1. *Etiket hatası.* CASIA düşme kliplerinde yürüyüş kısmı da düşme
+   etiketliydi. Model ayakta duran insana ortanca 0,92 güvenle "düşme"
+   diyordu; güven eşiği bunu ayırmaz. Penceredeki hareket şartı ve etiket
+   düzeltmesi eklendi.
+2. *Sıradan görüntü eksikliği.* Yanlış alarmı azaltan, düzeltilmiş etiket
+   değil, eğitime eklenen sıradan kalabalık görüntüsü oldu. Üç başlangıcın
+   ortalaması, koridor test yarısı: yanlış kavga 71 → 12 sn, yanlış koşu
+   40 → 11 sn. Ama görülmemiş kamerada (BEHAVE) aynı kazanç yok.
+3. *Tek kişiye bakan model kavgayı ayıramaz.* TCN karşıdaki kişiyi görmez.
+   Yakın her çifti 21 ortak öznitelikle puanlayan küçük bir model eklendi.
+   Kümenin tamamı eğitimden çıkarıldığında ayırma (AUC): UT-Interaction
+   0,73 → 0,84, BIT-Interaction 0,52 → 0,74, güvenlik kamerası 0,59 → 0,67.
+   BEHAVE'de yanlış kavga 46 → 16 olay, yakalanan 6 / 6.
+
+**Sınırlar**
+- Test kümelerine tümüyle kör kalınmadı: hareket şartının ölçütü, koşu
+  eşiği (1,90) ve düşük kare hızlı eğitim kopyaları BEHAVE ya da GMDCSA-24
+  sonucu görüldükten sonra seçildi. Kavga eşikleri (uzuv hızı, çift
+  modeli) BEHAVE'e bakılmadan, dışarıda bırakılan kümelerde seçildi.
+- Koridor sonucu aynı kameranın başka sahneleri içindir; görülmemiş kamera
+  için BEHAVE'e bakılmalıdır.
+- Yakın temas hâlâ zor: UT-Interaction'da kavga olmayan 60 klibin
+  (tokalaşma, sarılma, işaret etme) 33'ünde yanlış alarm var.
+- Karanlıkta düşme ilk sistemde 9 / 16 idi (aydınlıkta 37 / 45); son
+  modelle ışığa göre ayrı ölçülmedi.
+
+## 4.9 Yüz tanıma ve yeniden tanıma (Aşama 15 ve 14B)
+
+Bilinen kişiler için bildirim bastırılır; düşme ve bölgede koşma bunun
+dışındadır.
+ChokePoint'te kapıdan geçen 25 kişi, gerçek hat, kayıt birinci geçişten,
+sorgu ikinci geçişten. 4 kişilik galeri, eşik 0,40:
+
+| kayıt, sorgu | tanınan | yabancının bilinen sayılması |
+|---|---|---|
+| 3 fotoğraf, bütün geçiş (75 iz) | 1,00 | %0,7 |
+| 3 fotoğraf, yüz 40–60 px (57 iz) | 0,81 | %0,4 |
+| 1 fotoğraf, yüz 40–60 px | 0,65 | 0 |
+| 3 fotoğraf, yüz 20–40 px (15 iz) | 0,40 | 0 |
+
+- Tipik gözetim açısında yüz 9–17 px'tir; yüz tanıma yalnız kapı girişi gibi
+  yakın kamerada işe yarar. En küçük yüz 40 px'e sabitlendi.
+- Hiçbir iz başka bir kayıtlı kişiyle karıştırılmadı (75 / 75).
+- **Görünümle yeniden tanıma yetersiz:** aynı kamerada AUC 0,77, farklı
+  kamerada 0,68; 25 kişi arasından doğru kişi ilk sırada 40 / 75. Kişi
+  ~360 px yüksek ve kıyafet aynı olduğu için kısıt çözünürlük değil modeldir.
+  Hatta bağlanmadı.
+- Sınır: aynı gün, aynı kapı, aynı ışık; canlılık denetimi yok.
+
+## 4.10 Kamera geometrisi (Aşama 17)
+
+- **Hareketli kamera koruması.** Kamera bölgelerin çizildiği görünümden
+  ayrılınca bölge kuralları askıya alınır. PTZ klibinde (`zone_01`) kamera
+  başka yöne bakarken bölge adayı 444 → 37; kalan 37 aday ilk 1,5
+  saniyede (tepki süresi). Ev konumundaki adaylar birebir aynı. Maliyeti
+  ölçüm başına ~1 ms, saniyede iki kez.
+- **Zemin kalibrasyonu.** Dört nokta ile görüntü metreye çevrilir ve 2,0
+  m/sn altında koşu üretilmez: BEHAVE'de etiketsiz koşu 19 → 9 olay,
+  yakalanan 5 / 5. Kalibrasyon ile hız ölçüsü aynı noktalardan geldiği için
+  bu bağımsız bir doğrulama değildir.
+- Gerçek PTZ kamera ve ön ayara göre bölge seçimi denenmedi.
+
+## 4.11 Büyük dil modeliyle olay doğrulaması (Aşama 14.5 ve 14B)
+
+Olayın üç karesi, yüzler mozaiklenerek, `gemini-3.5-flash-lite` modeline
+gönderilir ve olayın gerçekten görülüp görülmediği sorulur. §4.8'in test
+kliplerindeki 123 olaydan 122'si yanıtlandı:
+
+| | olay | evet | belirsiz | hayır |
+|---|---|---|---|---|
+| etiketle örtüşen | 66 | 61 | 2 | **3** |
+| etiketsiz | 56 | 17 | 12 | **27** |
+
+- "Hayır" denen olayı silmek yanlışın 27 / 56'sını, ama gerçeğin de 3 /
+  66'sını silerdi. Kural ölçümden önce yazılmıştı: gerçek olay kaçırılıyorsa
+  silme açılmaz. Bu yüzden yanıt yalnız **önemi bir basamak düşürür**.
+- Silinecek üç gerçek düşme de yatağa düşmedir.
+- Model kavgayı ayırmada zayıf: etiketsiz 18 kavga olayının 10'una "evet".
+- Yanıt ortanca 2,4 sn. Ücretsiz katmanda ilk geçişte 123 isteğin 16'sı
+  yanıtsız kaldı; bu durumda olay olduğu gibi bildirilir.
+- **Gizlilik:** izleyicinin o an kaçırdığı kişinin yüzü ilk sürümde açık
+  kalıyordu (123 görselin en az 8'i). İki ek örtme katmanıyla düzeltildi ve
+  ölçüm baştan yapıldı. Açık veri kümesi dışında görüntü gönderilmemişti.
+  Kalan: izi olmayan, yandan görünen kişinin 8–10 px'lik yüzü.
 
 ---
 
 ## 5. Eğitim veri kümesi
 
 1080 klip, 193 MB. `scripts/fetch_datasets.py` ile yeniden üretilebilir.
+Son model buna ek olarak GMDCSA-24 kişi 1–2 ve CAVIAR koridorun yarısıyla
+eğitildi (`eval/open_train.py`); doğrulama makro F1'i 0,80. Bu sayı aşağıdaki
+§4.3 tablosuyla karşılaştırılmaz: doğrulama kümesi değişti.
 
 | Sınıf | Klip | Pencere | Kaynak dağılımı |
 |---|---|---|---|
@@ -542,7 +728,7 @@ yazıldı.
 Kaynak seçimi klipler **açılıp bakılarak** yapıldı; elenenler ölçümle elendi:
 `virat` (64x64 piksel kırpma, kişi görünmüyor), `uccrime` (kesilmemiş, süre
 medyanı 92.7 sn), `okutama`/`ucaerial`/`ucarg _aerial_` ve `_rooftop_` (kuş
-bakışı), `caviar`/`livevid` (kesilmemiş), `casia _jump_` (eylem zıplama).
+bakışı), SPHAR içindeki `caviar`/`livevid` (kesilmemiş), `casia _jump_` (eylem zıplama).
 
 38 klip kaynağında bozuktur (`moov atom not found`); yerel dosya boyutları
 depodakiyle birebir aynıdır, yani indirme kesintisi değildir.
@@ -555,15 +741,16 @@ Bunlar gizlenmez; tezin dürüstlüğü buradadır.
 
 | Konu | Durum |
 |---|---|
-| **FIGHT duyarlılığı** | **Düzeltildi: 0.07 → 0.80** (Aşama 11). Kök neden `HOLD` değil öznitelikti: uzuv hızı FIGHT'ı NORMAL'den ayırmıyor. Kural yolu hâlâ 0.12'dedir ve öyle kalır — kavgayı model tespit eder |
-| **LOITERING duyarlılığı** | Ölçülemedi — geçerli olumlu örnek yok. Kural önce pratikte hiç tetiklenmiyordu (sınır titremesi, Aşama 12.6, düzeltildi); sabit kamerada 5 pilot klipte yanlış pozitif sıfır |
-| **Model pilot alanda 12 sahte FALL** | Kaynağı ölçüldü (§4.4): girdi kayması değil, model bu alanda sınıfları ayıramıyor. Çözüm pilot alandan eğitim verisi |
-| **Uçtan uca alarm gecikmesi** | Ölçüldü (§3.7): medyan 13.99 sn. Dizüstü kamerasıyla değil, gerçek zamanlı akıtılan pilot klibiyle |
-| **ReID kalitesi** | Kalabalık sahnede ID değişimi hiç ölçülmedi; pilot kliplerde en fazla 1–2 kişi var ve `--no-reid` sonucu hiç değiştirmedi |
-| **En büyük dosya < 150 satır** | Tutmadı: `vision/camera.py` 421 satır. Aşama dosyaları hedefte, kamera hattının kendisi değil |
+| **FIGHT** | Holdout'ta 0.07 → 0.80 (Aşama 11), görülmemiş kümede 6 / 6 (§4.8). Kavgayı kural değil çift modeli tespit eder. Yanlış alarm açık: BEHAVE'de 35 dakikada 16 olay; tokalaşma ve sarılma zor |
+| **LOITERING duyarlılığı** | Ölçüldü ve düşük: 3 / 17 (§4.8). Başlıca neden küçük (80–110 px) kişilerin bulunamaması; yüksek çözünürlüklü kamerada ölçülmedi |
+| **Yanlış düşme** | İlk model pilot alanda 12 sahte FALL veriyordu (§4.4). Son sistem 42 günlük klibin 8'inde hâlâ yanlış düşme veriyor (§4.8) |
+| **Uçtan uca alarm gecikmesi** | Ölçüldü (§3.7): medyan 7,58 sn. Dizüstü kamerasıyla değil, gerçek zamanlı akıtılan pilot klibiyle |
+| **ReID kalitesi** | Yeniden tanıma ölçüldü, yetersiz (§4.9). Kalabalıkta kimlik değişimi sayısı ölçülmedi |
+| **En büyük dosya < 150 satır** | Tutmadı: `vision/camera.py` 542 satır. Aşama dosyaları hedefte, kamera hattının kendisi değil |
 | **RTSP** | Kod yolu var, donanım yok, hiç denenmedi |
-| **Hareketli / PTZ kamera** | Bölge kuralları (ZONE_VIOLATION, LOITERING) görüntü koordinatında tanımlıdır ve yalnızca sabit kamerada anlamlıdır. Ölçüldü: elde taşınan kamerayla çekilmiş pilot klipte kişi yürürken LOITERING tetiklendi (değerlendirme penceresi dışında, tabloya girmez) |
+| **Hareketli / PTZ kamera** | Koruma eklendi (§4.10): kamera dönünce bölge kuralları ve koşu susar. Bedeli: o sırada gerçek koşu da bildirilmez. Gerçek PTZ kamerayla denenmedi |
 | **Doğruluğun kare hızına bağımlılığı** | Düzeltildi (§4.5, Aşama 13.3): hibrit holdout F1 10 FPS'te 0,17 → 0,59, 5 FPS'te 0 → 0,47. Bedeli özgün hızda kısa FIGHT kliplerinde süzgeçli F1 0,57 → 0,48. Tam yığında canlı doğruluk ölçülmedi |
+| **"Kalkamadı" kararı** | 25 sn yerde kalan kimse açık verilerde yok; doğrulanmadı (§4.6) |
 | **8 saat kesintisiz koşu** | Yapıldı (§3.5): 8.0 saat, 4 kamera, FPS sapması +0.6%. Diskin sınırsız büyümesi saklama politikasıyla kapatıldı (§3.6) |
 
 ---
@@ -592,7 +779,29 @@ kümenin derlemesidir. Bu projede kullanılan alt kaynaklar ve lisansları:
   detection on embedded platform using depth maps and wireless
   accelerometer.* Computer Methods and Programs in Biomedicine, 117(3).
   Ticari olmayan akademik kullanım. Kare bazlı düşme etiketleri bu kümenin
-  kendi CSV dosyalarından alınmıştır.
+  kendi CSV dosyalarından alınmıştır. Sayfa 489–501,
+  doi:10.1016/j.cmpb.2014.09.005.
+- **GMDCSA-24** — Alam, E., Sufian, A., Dutta, P., Leo, M., Hameed, I. A.
+  (2024). *GMDCSA-24: A dataset for human fall detection in videos.* Data in
+  Brief, 57, 110892. doi:10.1016/j.dib.2024.110892. Veri:
+  doi:10.5281/zenodo.13354453. CC BY 4.0. (İndirilen sürümde 79 düşme, 81
+  günlük klip var; makalenin özetinde 81 / 79 yazıyor olabilir, teze
+  girmeden bakılmalı.)
+- **CAVIAR** — CAVIAR Test Case Scenarios, EC Funded CAVIAR project / IST
+  2001 37540. homepages.inf.ed.ac.uk/rbf/CAVIAR/. CC BY-SA. (Küme, bu
+  teşekkür cümlesiyle anılmasını istiyor.)
+- **BEHAVE** — Blunsden, S., Fisher, R. B. (2010). *The BEHAVE video dataset:
+  ground truthed video for multi-person behavior classification.* Annals of
+  the BMVA, 2010(4), 1–12. (Makalenin PDF başlığında 2009, s. 1–13 yazıyor;
+  Edinburgh kaydı esas alındı.) Araştırmaya serbest, atıf şart.
+- **Surveillance Camera Fight Dataset** — Aktı, Ş., Tataroğlu, G. A., Ekenel,
+  H. K. (2019). *Vision-based Fight Detection from Surveillance Cameras.*
+  IPTA 2019, İstanbul. doi:10.1109/IPTA.2019.8936070. MIT.
+- **ChokePoint** — Wong, Y., Chen, S., Mau, S., Sanderson, C., Lovell, B. C.
+  (2011). *Patch-based Probabilistic Image Quality Assessment for Face
+  Selection and Improved Video-based Face Recognition.* CVPR Workshops.
+  doi:10.1109/CVPRW.2011.5981881. CC BY-NC 4.0. (Sayfa: kümenin sayfası
+  81–88, IEEE kaydı 74–81; IEEE Xplore'dan bakılmalı.)
 
 ### Yöntem ve kütüphaneler
 
@@ -600,10 +809,11 @@ kümenin derlemesidir. Bu projede kullanılan alt kaynaklar ve lisansları:
   (2018). Reading from the Black Box: What Sensors Tell Us about Resting
   and Recovery after Real-World Falls. *Gerontology*, 64(1), 90–95.
   doi:10.1159/000478092. (Yalnız özet okundu; tam metin okunmalı.)
-- **[BMC Geriatr 2013]** Fall incidents unraveled: a series of 26
-  video-based real-life fall events in three frail older persons. *BMC
-  Geriatrics*, 13, 103. doi:10.1186/1471-2318-13-103. (Yazarlar ve tam
-  metin doğrulanmalı.)
+- **[BMC Geriatr 2013]** Vlaeyen, E., Deschodt, M., Debard, G., Dejaeger,
+  E., Boonen, S., Goedemé, T., Vanrumste, B., Milisen, K. (2013). Fall
+  incidents unraveled: a series of 26 video-based real-life fall events in
+  three frail older persons. *BMC Geriatrics*, 13, 103.
+  doi:10.1186/1471-2318-13-103. (Tam metin okunmalı.)
 - **[ElderFallGuard 2025]** Riahi, T., Bappy, M. A. H., Islam, M. M.
   ElderFallGuard: Real-Time IoT and Computer Vision-Based Fall Detection
   System for Elderly Safety. arXiv:2505.11845.
@@ -616,6 +826,13 @@ kümenin derlemesidir. Bu projede kullanılan alt kaynaklar ve lisansları:
 - **TCN** — Bai, S., Kolter, J. Z., Koltun, V. (2018). *An Empirical
   Evaluation of Generic Convolutional and Recurrent Networks for Sequence
   Modeling.*
+- **YuNet** (yüz bulma) — Wu, W., Peng, H., Yu, S. (2023). *YuNet: A Tiny
+  Millisecond-level Face Detector.* Machine Intelligence Research, 20(5),
+  656–665. doi:10.1007/s11633-023-1423-y.
+- **SFace** (yüz tanıma) — Zhong, Y., Deng, W., Hu, J., Zhao, D., Li, X.,
+  Wen, D. (2021). *SFace: Sigmoid-Constrained Hypersphere Loss for Robust
+  Face Recognition.* IEEE Transactions on Image Processing, 30, 2587–2598.
+  doi:10.1109/TIP.2020.3048632.
 - **One-Euro filtresi** — Casiez, G., Roussel, N., Vogel, D. (2012). *1€
   Filter: A Simple Speed-based Low-pass Filter for Noisy Input in
   Interactive Systems.* CHI.

@@ -37,6 +37,10 @@ sys.stdout.reconfigure(errors="replace")
 sys.stderr.reconfigure(errors="replace")
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from vision.api_auth import ApiAuth  # noqa: E402
+
 DEFAULT_CSV = ROOT / "logs" / "soak.csv"
 FIELDS = ("ts", "gecen_dk", "kamera", "fps_toplam", "fps_min", "dusen_toplam",
           "infer_ms_ort", "goru_rss_mb", "gpu_mb", "olay_sayisi", "storage_mb",
@@ -89,18 +93,23 @@ def dir_mb(path: Path) -> float:
     return sum(f.stat().st_size for f in path.rglob("*") if f.is_file()) / 1e6
 
 
-def sample(base: str, headers: dict, storage: Path, started: float) -> dict:
-    health = httpx.get(f"{base}/api/health/cameras", headers=headers, timeout=10).json()
+def _get(http: httpx.Client, url: str):
+    resp = http.get(url)
+    resp.raise_for_status()     # hata govdesi olcum sayilmasin; ana dongu satiri atlar
+    return resp.json()
+
+
+def sample(base: str, http: httpx.Client, storage: Path, started: float) -> dict:
+    health = _get(http, f"{base}/api/health/cameras")
     live = [c for c in health
             if c.get("age_sec") is not None and c["age_sec"] < 60]
     fps = [c.get("fps_actual") or 0.0 for c in live]
     infer = [c.get("infer_ms") or 0.0 for c in live]
-    events = httpx.get(f"{base}/api/events?limit=1", headers=headers, timeout=10).json()
+    events = _get(http, f"{base}/api/events?limit=1")
     # Kamera basina "ad:aday:olay"; aday sayaci yoksa (eski goru) 0.
     parts = []
     for c in live:
-        per = httpx.get(f"{base}/api/events?camera_id={c['camera_id']}&limit=1",
-                        headers=headers, timeout=10).json()
+        per = _get(http, f"{base}/api/events?camera_id={c['camera_id']}&limit=1")
         parts.append(f"{c['name']}:{c.get('candidates') or 0}:{per.get('total', 0)}")
     return {
         "ts": time.strftime("%Y-%m-%d %H:%M:%S"),
@@ -185,10 +194,13 @@ def main() -> int:
         print("  HATA: ADMIN_PASSWORD .env'de yok")
         return 1
     try:
-        headers = {"Authorization": f"Bearer {login(args.base, password)}"}
+        token = login(args.base, password)
     except httpx.HTTPError as exc:
         print(f"  HATA: giris basarisiz ({args.base}): {exc} -- yigin ayakta mi?")
         return 1
+
+    # Jeton 12 saatte dolar; 24 saatlik olcum kendisi yeniler.
+    http = httpx.Client(auth=ApiAuth(args.base, token, password=password), timeout=10)
 
     csv_path = Path(args.csv)
     csv_path.parent.mkdir(parents=True, exist_ok=True)
@@ -203,7 +215,7 @@ def main() -> int:
             writer.writeheader()
         while time.time() < deadline:
             try:
-                row = sample(args.base, headers, Path(args.storage), started)
+                row = sample(args.base, http, Path(args.storage), started)
             except httpx.HTTPError as exc:
                 # Olcum kesintisi kosuyu DURDURMAZ; satir atlanir, sebep basilir.
                 print(f"  [{time.strftime('%H:%M:%S')}] olcum alinamadi: {exc}")
