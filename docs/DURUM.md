@@ -1979,6 +1979,51 @@ yedeği `D:/veri/anomali/egitim`, önceki model oradaki `eski_model` klasöründ
   `normal_01` sessiz. `mixed_01`'deki koşu önceden de kaçıyordu, hâlâ
   kaçıyor.
 
+### B3 — yanlış kavga alarmı (2026-12-28)
+
+Model tek başına FIGHT derken artık penceredeki uzuv hızı (%90'lık) en az
+**0,8** boy/sn olmalı; önce 0,4'tü (`vision/rules/arbiter.py`,
+`MODEL_MIN_LIMB`). RUN 0,4'te kaldı. Kuralın kendi FIGHT adayları
+etkilenmez.
+
+| | eşik 0,4 | eşik 0,8 |
+|---|---|---|
+| BEHAVE yanlış FIGHT, son model (35 dakika) | 202 sn | **116 sn** |
+| aynı, 3 başlangıcın ortalaması | 174 sn | 98 sn |
+| BEHAVE yanlış FIGHT olayı (gerçek karar kodu) | 74 | **46** |
+| koridor test yarısı yanlış FIGHT, son model | 16 sn | 7 sn |
+| BEHAVE yakalanan kavga | 6 / 6 | 6 / 6 |
+| ayrılmış klip, yakalanan kavga | 15 / 54 | 15 / 54 |
+
+**Seçim.** BEHAVE'e bakılmadan yapıldı: yanlış alarm koridorun eğitim
+yarısında, onu görmemiş E2 modeliyle; yakalama ayrılmış kliplerde ve
+eğitimden tümüyle çıkarılan iki kümede (UT-Interaction, BIT-Interaction).
+Dışarıda bırakılan kümede yakalanan kavga / koridorda yanlış saniye:
+
+| koşul | UT, 60 kavga | BIT, 150 kavga | koridor A, E2 ort. (sn) |
+|---|---|---|---|
+| önceki (güven 0,60, uzuv 0,4) | 26 | 21 | 57 |
+| güven 0,95 | 8 | 13 | 24 |
+| **uzuv 0,8** | 26 | 13 | 25 |
+| eşin de son 1 sn'de FIGHT olasılığı ≥ 0,35 | 10 | 10 | 25 |
+
+- Güven eşiğini yükseltmek ayrılmış kliplerde bedelsiz görünüyordu
+  (15 / 54 değişmedi); o klipler eğitimle aynı kümelerden geldiği için.
+  Görülmemiş kümede (UT) yakalanan 26 kavgadan 18'ini düşürüyor. Bu yüzden elendi.
+- Modelden bağımsız ölçüm: kavga kliplerinin UT'de %100'ü, BIT'te %93'ü
+  0,8'i aşıyor; koridorda yakın duran pencerelerin %20'si.
+- Bedel: BIT'te 21 → 13. Klipler ~2 sn; olay için gereken iki aday
+  pencereye sığmıyor. BIT'te model kavgayı zaten tokalaşma ve sarılmadan
+  ayırmıyor (21 / 150'ye karşı 19 / 166).
+
+**Kalan sorun eşik değil, veri.** Görülmemiş kümede model yakın teması
+kavga sanıyor (UT'de 26 / 60 kavga, 14 / 60 tokalaşma vb.). BEHAVE'de hâlâ
+dakikada ~1,3 yanlış kavga olayı var. Kavga eğitim klipleri kurgu ve tek
+sahneli; gerçek güvenlik kamerası kavgası gerekiyor. Aday: Surveillance
+Camera Fight Dataset (300 klip, 84 MB, MIT; Aktı ve ark., 2019).
+
+- Testler, veritabanları açıkken: 700 geçti, 2 atlandı.
+
 Worktree'de koşarken `models/tcn.pt` ve `models/tcn_meta.json` ana
 dizinden kopyalanmalı; yoksa hat sessizce yalnız kuralla koşar (yalnız bir
 uyarı satırı basar).
@@ -1989,7 +2034,9 @@ uyarı satırı basar).
 
 **Saha çekimi kalktı (2026-12-28): 14B açık veriyle yapılıyor.** Sıra:
 
-1. BEHAVE'de kalan yanlış FIGHT: hangi sahnelerde, yakın duran gruplar mı.
+1. Gerçek güvenlik kamerası kavgası ekle (Surveillance Camera Fight
+   Dataset; indirme onayı bekliyor), modeli yeniden eğit, B3 tablosuyla
+   karşılaştır.
 2. 15: ChokePoint ile yüz eşiği ve ReID dağılımı.
 3. 17: BEHAVE zemin noktalarıyla RUN önce / sonra.
 4. 14.5: bu kliplerin olaylarında iptal / kaçırma.
@@ -2208,6 +2255,7 @@ Panel `http://localhost:8000`, kullanıcı `admin`, şifre `.env`'deki
 | 2026-12-01 | Koruma yalnız "hareketli kamera" işaretlilerde | Sabit kamerada kazancı yok; gece/gündüz geçişinde bölge alarmlarını susturma riski var |
 | 2026-12-01 | Koruma 1 sn kararlılık şartı kısaltılmadı | `zone_01`'de hareketin ilk 1,5 sn'sinde 37 bölge adayı kalıyor; eşik klibe uydurulmaz |
 | 2026-12-28 | Saha çekimi yerine açık veri kümeleri | Kullanıcının çekim olanağı yok; kümeler eğitimde kullanılmadı, daha çok kişi ve sahne var. Bedeli: gerçek kamera ve 25 sn yerde kalma ölçülmüyor |
+| 2026-12-28 | Modelin FIGHT'ı için uzuv hızı 0,4 → 0,8; güven eşiği 0,60 kaldı | Güven 0,95 görülmemiş kümede kavgayı 26 → 8 düşürüyor, uzuv hızı 26'da tutuyor. BEHAVE yanlış 202 → 116 sn, 6 / 6 kavga |
 | 2026-12-28 | Alarm kesme tek yerde (`EventLimiter`), kural başına değil | Geç alarm kesintisiz aday üreten her kuralda vardı. Bedeli: uzun olayın kayıtlı süresi alt sınır, dakikada bir yeni olay |
 | 2026-12-28 | Koridor senaryolarının yarısı eğitime alındı | Yanlış FIGHT ev içi olumsuz örnekle azalmadı. Bedeli: koridor artık görülmemiş kamera sayılmaz; o rol BEHAVE'in |
 | 2026-12-28 | `run_gait_speed` 1,20 → 1,50 | Eski değer birkaç kliple seçilmişti; 595 klipte yürüyüşte yanlış RUN 84 → 49, koşu 47 → 46 |

@@ -47,7 +47,11 @@ RULE_ONLY = ("ZONE_VIOLATION", "LOITERING", "WRONG_DIRECTION")
 # sonra gercek olay kaybi en az, yanlis en dusuk. FALL'da CASIA'nin acili
 # kamerasinda 9 klipten 2'si, yandan kamerada (kisi izde hic alcalmiyor) 5'i duser.
 MODEL_MIN_FALL_VY = 0.4   # penceredeki en yuksek asagi hiz, boy/sn (kural esigi 1.2)
-MODEL_MIN_LIMB = 0.4      # uzuv hizinin pencere %90'ligi, boy/sn; RUN ve FIGHT
+# Uzuv hizinin pencere %90'ligi, boy/sn. FIGHT 0.8: kavga kliplerinin %93-100'u
+# asiyor, koridorda yakin duran pencerelerin %20'si. Guven esigini yukseltmek
+# yerine bu secildi: egitimde olmayan kumede guven 0.95 kavgayi 26'dan 8'e
+# dusuruyor, 0.8 uzuv hizi 26'da birakiyor (docs/DURUM.md B3).
+MODEL_MIN_LIMB = {"RUN": 0.4, "FIGHT": 0.8}
 MODEL_EVERY_SEC = 0.2   # iki model kosusu arasi en az sure; 25 FPS'te 5 kare
 
 
@@ -71,7 +75,7 @@ def moved(window: TrackWindow, label: str) -> bool:
     """Penceredeki hareket modelin soyledigi tipe yetiyor mu?"""
     if label == "FALL":
         return max(f.norm_vy for f in window.frames) >= MODEL_MIN_FALL_VY
-    return float(np.percentile([f.limb_speed for f in window.frames], 90)) >= MODEL_MIN_LIMB
+    return float(np.percentile([f.limb_speed for f in window.frames], 90)) >= MODEL_MIN_LIMB[label]
 
 
 class HybridArbiter:

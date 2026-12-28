@@ -153,7 +153,7 @@ def test_yakin_cift_varsa_model_fight_uretir() -> None:
 @pytest.mark.parametrize("row, still, moving", [
     ([0.05, 0.90, 0.03, 0.02], {"vy": 0.1}, {"vy": 0.5}),        # FALL: asagi hiz
     ([0.02, 0.03, 0.90, 0.05], {"limb": 0.1}, {"limb": 0.5}),    # RUN: uzuv hizi
-    ([0.02, 0.03, 0.05, 0.90], {"limb": 0.1}, {"limb": 0.5}),    # FIGHT: uzuv hizi
+    ([0.02, 0.03, 0.05, 0.90], {"limb": 0.6}, {"limb": 0.9}),    # FIGHT: yurume hizi yetmez
 ])
 def test_model_hareketsiz_izde_tek_basina_aday_uretmez(row, still, moving) -> None:
     """Acik veri olcumu (2026-12-28): model ayakta duran kisiye 0.9 ustu
