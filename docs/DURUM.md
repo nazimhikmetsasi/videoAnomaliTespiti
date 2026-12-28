@@ -5,11 +5,15 @@ dosya → `docs/YOL_HARITASI.md` (kalan işin sırası ve kabul ölçütleri) �
 başlanacak aşamanın plan dosyası. Aşama 0–12.6'nın ölçümleri ve bulguları
 `docs/DURUM_ARSIV.md`'de, mimari `docs/PLAN.md`'de.
 
-**Son güncelleme:** 2026-12-01
+**Son güncelleme:** 2026-12-28
 
 ---
 
 ## Şu an neredeyiz
+
+**Aşama 14B başladı — çekim yerine açık veri** (2026-12-28). Kullanıcı
+çekim yapamıyor; bekleyen ölçümler CAVIAR, BEHAVE, GMDCSA-24 ve ChokePoint
+ile yapılıyor. Etiketler çevrildi, B0 ölçümü sürüyor. Ayrıntı: "Aşama 14B".
 
 **Aşama 17 tamamlandı — derinlik koşusu veri bekliyor** (2026-12-01).
 - **Hareketli kamera koruması:** referans görünüme kişi maskeli benzerlik.
@@ -193,12 +197,12 @@ değerlendirmeyle ölçülecek.
 | 11 | ReID ölçümü ve FIGHT kök nedeni | Tamamlandı — ReID ölçüldü (F1 0.15), hatta bağlanmadı; FIGHT duyarlılığı 0.07 → 0.80 |
 | 12 | İşletim sağlamlaştırma | Tamamlandı (12.1–12.6) |
 | 13 | Bütünsel inceleme ve düzeltmeler | Tamamlandı (13.0–13.7) |
-| 14 | Saha kayıtları + TCN ince ayarı | 14A tamam (protokol, kayıt ve değerlendirme araçları); 14B kullanıcının kayıtlarını bekliyor |
+| 14 | Saha kayıtları + TCN ince ayarı | 14A tamam (protokol, kayıt ve değerlendirme araçları); 14B açık veriyle sürüyor (çekim kalktı) |
 | 16 | Hız: CPU rekabeti, TensorRT FP16, 4K çözme | Tamamlandı — tam yığın 3 kamera 42,5–46,8 → 65,4–65,5 FPS; 4K `pace_lag` 0,07–0,11 sn |
 | 14.5 | Gemini ile olay doğrulaması | Kod + pilot ön ölçüm tamam; saha kayıtlarında iptal / kaçırma **veri bekliyor**; gizlilik kararı kullanıcıda |
 | 15 | Yüz tanıma, bilinen kişi, kritik filtre | Kod + mevcut kliplerle ölçüm tamam; FPS etkisi yok; mesafe taraması ve ReID **veri bekliyor** |
 | 17 | Hareketli kamera koruması, zemin kalibrasyonu | Kod + `zone_01` ölçümü tamam; derinlik yönündeki koşu **veri bekliyor** |
-| 14B, 18, 19 | Saha çekimi (+ bekleyen ölçümler), 24 sa koşu, tez | Sırada: 14B (kullanıcının çekimi) → 18 → 19 |
+| 14B, 18, 19 | Açık veriyle bekleyen ölçümler, 24 sa koşu, tez | 14B sürüyor → 18 → 19 |
 
 ---
 
@@ -1754,7 +1758,69 @@ Ayrıntı plan §0.
 
 ---
 
+## Aşama 14B — çekim yerine açık veri (2026-12-28)
+
+Kullanıcı çekim yapamıyor. Bekleyen ölçümler açık veri kümeleriyle
+yapılır. Klipler ve üretilen etiketler depo dışında, `C:/veri/anomali`
+altında (OneDrive binlerce kareyi eşitlemesin); depoda yalnız dönüştürücü
+var: `eval/open_data.py`.
+
+| küme | klip | etiketli olay | ne ölçülür | lisans |
+|---|---|---|---|---|
+| CAVIAR koridor | 52 | 17 oyalanma | LOITERING duyarlılığı (ilk kez) | CC BY-SA |
+| CAVIAR lobi | 27 | 2 kavga, 7 koşu, 3 oyalanma | yalnız tepeden bakış sınırı, ayrı raporlanır | CC BY-SA |
+| BEHAVE | 8 | 6 kavga, 5 koşu | FIGHT, RUN; zemin kalibrasyonu (17) | araştırmaya serbest, atıf şart |
+| GMDCSA-24 | 160 | 79 düşme, 81 günlük hareket | FALL; karanlık (46 klip); TCN ince ayarı | CC BY 4.0 |
+| ChokePoint P1E_S1, S2 | 25 kişi | kimlik | yüz eşiği, yabancıyı bilinen sayma, ReID (15) | CC BY-NC 4.0 |
+
+Bu kümelerin hiçbiri TCN eğitiminde kullanılmadı.
+
+**Etiket kararları**
+- LOITERING etiketi CAVIAR'ın elle çizilmiş kutularından türetilir; tanım
+  kuralınkiyle aynıdır (kendi boyu kadar alanda ≥ 30 sn). Ölçülen, tespit
+  ve takibin bunu yakalayıp yakalamadığıdır; 30 sn'nin doğruluğu değil.
+- BEHAVE aynı olayı grup başına ayrı satırda yazıyor (18 kavga satırı);
+  zamanda birleştirilince 6 kavga, 5 koşu kalıyor.
+- BEHAVE'de uzun duran gruplar etiketsiz; LOITERING orada puanlanmaz
+  (`score_types`).
+- GMDCSA-24 etiketi klip düzeyinde: FALL olayı klibin tamamı.
+
+**Eğitim / test ayrımı (sonuçlar görülmeden sabitlendi):** ince ayar
+yalnız GMDCSA-24'ün 1. ve 2. kişileriyle; 3. ve 4. kişiler, CAVIAR ve
+BEHAVE yalnız test.
+
+**Karşılanmayanlar**
+- 13.4 "kalkamadı" kararı (25 sn yerde kalma): CAVIAR'da en uzunu ~17 sn,
+  GMDCSA-24 klipleri 2–14 sn. Açık.
+- Gerçek kamera önünde alarm gecikmesi, gerçek ağda RTSP kopması.
+- Yüz için metre cinsinden mesafe; rapor yüz piksel boyuna göre.
+- CAVIAR lobi kamerası neredeyse tepeden bakıyor; gövde eğimine dayanan
+  FALL kuralı orada anlamlı değil.
+
+**Durum:** B0 (bugünkü sistem, TCN açık) üç kümede koşuyor; çıktı
+`logs/open_behave_b0.json`, `logs/open_koridor_b0.json`,
+`logs/open_gmdcsa_b0.json` (git dışı). Sonuç henüz yok.
+
+Worktree'de koşarken `models/tcn.pt` ve `models/tcn_meta.json` ana
+dizinden kopyalanmalı; yoksa hat sessizce yalnız kuralla koşar (yalnız bir
+uyarı satırı basar).
+
+---
+
 ## Bir sonraki adım
+
+**Saha çekimi kalktı (2026-12-28): 14B açık veriyle yapılıyor.** Sıra:
+
+1. B0 sonuçlarını yorumla (oyalanma, kavga, koşu, düşme; karanlık ayrı).
+2. TCN ince ayarı: GMDCSA-24 1.–2. kişi; önce / sonra tablosu 3.–4. kişi,
+   BEHAVE, CAVIAR koridor ve eski holdout'ta.
+3. 15: ChokePoint ile yüz eşiği ve ReID dağılımı.
+4. 17: BEHAVE zemin noktalarıyla RUN önce / sonra.
+5. 14.5: bu kliplerin olaylarında iptal / kaçırma.
+6. 18 (24 saatlik koşu), 19 (tez; "saha" değil "açık veri kümeleri").
+
+Ayrıntı: "Aşama 14B". Aşağıdaki çekim adımları geçersiz, geçmiş için
+duruyor.
 
 **Sıra değişti (2026-11-30, kullanıcı kararı): saha çekimi (14B) en sona
 alındı.** Önce kayıt gerektirmeyen işler: **16 → 14.5 → 15 → 17**, sonra
@@ -1965,6 +2031,8 @@ Panel `http://localhost:8000`, kullanıcı `admin`, şifre `.env`'deki
 | 2026-12-01 | Kamera koruması: referans görünüme kişi maskeli NCC | Ardışık kare faz korelasyonu gece PTZ görüntüsünde ayırmadı; maskesiz NCC büyük kişide düşüyordu |
 | 2026-12-01 | Koruma yalnız "hareketli kamera" işaretlilerde | Sabit kamerada kazancı yok; gece/gündüz geçişinde bölge alarmlarını susturma riski var |
 | 2026-12-01 | Koruma 1 sn kararlılık şartı kısaltılmadı | `zone_01`'de hareketin ilk 1,5 sn'sinde 37 bölge adayı kalıyor; eşik klibe uydurulmaz |
+| 2026-12-28 | Saha çekimi yerine açık veri kümeleri | Kullanıcının çekim olanağı yok; kümeler eğitimde kullanılmadı, daha çok kişi ve sahne var. Bedeli: gerçek kamera ve 25 sn yerde kalma ölçülmüyor |
+| 2026-12-28 | İnce ayar yalnız GMDCSA-24 1.–2. kişi; gerisi test | Ayrım B0 sonuçları görülmeden sabitlendi; kişi bazında ayrık |
 | 2026-12-01 | Zemin hızı RUN'a üçüncü yol, 2,5 m/s | Hızlı yürüyüş ~1,5–2,0 m/s; kalibrasyon yoksa davranış aynı |
 | 2026-11-23 | WebSocket istemci sayacı `(tür, kamera)` başına | Tek süreç çoklu kamerada bir kamerayı izleyen istemci bütün kameralara her karede JPEG kodlatıyordu |
 | 2026-11-23 | Kamera kaynağı proje köküne göreli | Mutlak yol, proje taşınınca bütün dosya kameralarını açılmaz yaptı (13.1) |

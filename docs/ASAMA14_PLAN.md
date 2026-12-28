@@ -149,6 +149,9 @@ venv\Scripts\python.exe -m eval.field_eval --clips data/field/20261201 --annotat
 
 ## 4. Kayıtlardan sonra (14B)
 
+> 2026-12-28: çekim yapılmayacak; bu bölüm açık veri kümeleriyle yürür
+> (`docs/DURUM.md` "Aşama 14B", `eval/open_data.py`).
+
 1. **Etiketleme:** iskeletlerin saniyeleri doldurulur; yön ve bölge
    poligonları kayıttan bir kareye bakarak `eval/zones_field.json`'a
    yazılır (normalize, 960×540 letterbox uzayı).

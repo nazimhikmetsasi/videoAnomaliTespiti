@@ -53,6 +53,11 @@ Bedeli: 14.5 ve 15'in eşikleri önce mevcut verilerle seçilir, saha
 kayıtları gelince yeniden doğrulanır; TCN ince ayarı (14B) 17'den sonraya
 kayar.
 
+Değişiklik (2026-12-28): **saha çekimi kalktı, 14B açık veri kümeleriyle
+yapılır** (kullanıcının çekim olanağı yok). Kümeler, eğitim / test ayrımı ve
+karşılanmayan maddeler: `docs/DURUM.md` "Aşama 14B". Sıra aynı: 14B → 18
+→ 19.
+
 ---
 
 ## 13.0 — Hazırlık ve belge düzeni

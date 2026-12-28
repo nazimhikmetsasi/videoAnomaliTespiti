@@ -21,6 +21,7 @@ from eval.pilot_eval import TOLERANCE_SEC, load_annotation, markdown_table, scor
 from eval.tcn_eval import session_filter
 
 FOUND = ("down", "recovered", "unknown", "none")
+CLIP_EXT = {".mp4", ".mpg", ".avi"}
 
 
 def load_events(path: Path) -> tuple[list[dict], float | None, int]:
@@ -148,7 +149,7 @@ def _fmt_s(x) -> str:
 def main(argv: list[str] | None = None) -> int:
     a = parse_args(argv)
     clips_dir, ann_dir = Path(a.clips), Path(a.annotations)
-    clips = sorted(clips_dir.rglob("*.mp4"))
+    clips = sorted(p for p in clips_dir.rglob("*") if p.suffix.lower() in CLIP_EXT)
     if not clips:
         print(f"  HATA: {clips_dir} icinde klip yok")
         return 1
@@ -192,6 +193,10 @@ def main(argv: list[str] | None = None) -> int:
             continue
 
         events, eval_end, skipped = load_events(ann)
+        # Kume bir tipi etiketlememisse o tipin adaylari yanlis pozitif sayilmaz.
+        types = json.loads(ann.read_text(encoding="utf-8")).get("score_types")
+        if types:
+            cands = [c for c in cands if c.anomaly_type in types]
         note = ""
         if skipped:
             note = f"{skipped} olay saniyesiz, atlandi"
