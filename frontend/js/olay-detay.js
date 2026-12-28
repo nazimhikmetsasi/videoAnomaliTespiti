@@ -69,7 +69,7 @@ function _wireStatusButtons(ev) {
 }
 
 function _fillSummary(ev) {
-    document.title = "Olay Detayı #" + ev.id + " - VADAP";
+    document.title = "Olay Detayı #" + ev.id + " - Mercek";
     const idHeading = document.querySelector("header h2.font-title-sm");
     if (idHeading) idHeading.textContent = "Olay Detayı #" + ev.id;
 

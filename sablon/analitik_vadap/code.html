@@ -3,7 +3,7 @@
 <html class="dark" lang="tr"><head>
 <meta charset="utf-8"/>
 <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
-<title>Analitik ve Raporlama - VADAP</title>
+<title>Analitik ve Raporlama - Mercek</title>
 <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;900&amp;family=JetBrains+Mono:wght@400;500;700&amp;display=swap" rel="stylesheet"/>
 <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
@@ -116,70 +116,39 @@
             z-index: 10;
         }
     </style>
+<link rel="stylesheet" href="console.css?v=1"/>
 </head>
-<body class="font-body-md text-body-md antialiased min-h-screen flex">
+<body data-screen="analitik" class="font-body-md text-body-md antialiased min-h-screen flex">
 <!-- Shell: SideNavBar -->
-<aside class="bg-surface-container dark:bg-surface-container flex flex-col h-screen fixed left-0 top-0 z-40 docked full-height left-0 w-sidebar-width border-r border-outline-variant dark:border-outline-variant flat no shadows">
-<!-- Brand Header -->
-<div class="flex items-center px-6 py-8 border-b border-outline-variant">
-<div class="flex flex-col">
-<span class="font-headline-md text-headline-md font-bold text-on-surface dark:text-on-surface">VADAP</span>
-<span class="font-label-caps text-label-caps text-on-surface-variant uppercase tracking-wider">Anomali Tespit Sistemi</span>
+<nav class="console-nav" aria-label="Ana menü">
+<div class="wordmark"><img src="img/optic.svg" alt="" width="38" height="38"><div>MERCEK<small>Anomali Tespit Sistemi</small></div></div>
+<div class="nav-items">
+<div class="nav-group">İzleme</div>
+<a href="#" title="Canlı İzleme"><span class="material-symbols-outlined" aria-hidden="true">grid_view</span><span>Canlı İzleme</span></a>
+<a href="#" title="Olaylar"><span class="material-symbols-outlined" aria-hidden="true">notifications_active</span><span>Olaylar</span></a>
+<a href="#" title="Kameralar"><span class="material-symbols-outlined" aria-hidden="true">videocam</span><span>Kameralar</span></a>
+<a href="#" title="Bölgeler"><span class="material-symbols-outlined" aria-hidden="true">map</span><span>Bölgeler</span></a>
+<a href="#" title="Analitik" aria-current="page"><span class="material-symbols-outlined" aria-hidden="true">analytics</span><span>Analitik</span></a>
+<div class="nav-group">Yönetim</div>
+<a href="#" title="Sistem Sağlığı"><span class="material-symbols-outlined" aria-hidden="true">monitor_heart</span><span>Sistem Sağlığı</span></a>
+<a href="#" title="Kullanıcılar"><span class="material-symbols-outlined" aria-hidden="true">group</span><span>Kullanıcılar</span></a>
+<a href="kisiler.html" title="Kişiler"><span class="material-symbols-outlined" aria-hidden="true">face</span><span>Kişiler</span></a>
+<a href="#" title="Denetim Kaydı"><span class="material-symbols-outlined" aria-hidden="true">history</span><span>Denetim Kaydı</span></a>
+<a href="#" title="Ayarlar"><span class="material-symbols-outlined" aria-hidden="true">settings</span><span>Ayarlar</span></a>
 </div>
-</div>
-<!-- Navigation Links -->
-<nav class="flex-1 overflow-y-auto py-4 flex flex-col gap-1">
-<a class="flex items-center gap-4 text-on-surface-variant dark:text-on-surface-variant px-4 py-3 hover:bg-surface-container-highest dark:hover:bg-surface-container-highest transition-colors group" href="#">
-<span class="material-symbols-outlined group-hover:text-primary transition-colors">videocam</span>
-<span class="font-title-sm text-title-sm">Canlı İzleme</span>
-</a>
-<a class="flex items-center gap-4 text-on-surface-variant dark:text-on-surface-variant px-4 py-3 hover:bg-surface-container-highest dark:hover:bg-surface-container-highest transition-colors group" href="#">
-<span class="material-symbols-outlined group-hover:text-primary transition-colors">notifications_active</span>
-<span class="font-title-sm text-title-sm">Olaylar</span>
-</a>
-<a class="flex items-center gap-4 text-on-surface-variant dark:text-on-surface-variant px-4 py-3 hover:bg-surface-container-highest dark:hover:bg-surface-container-highest transition-colors group" href="#">
-<span class="material-symbols-outlined group-hover:text-primary transition-colors">videocam_off</span>
-<span class="font-title-sm text-title-sm">Kameralar</span>
-</a>
-<a class="flex items-center gap-4 text-on-surface-variant dark:text-on-surface-variant px-4 py-3 hover:bg-surface-container-highest dark:hover:bg-surface-container-highest transition-colors group" href="#">
-<span class="material-symbols-outlined group-hover:text-primary transition-colors">map</span>
-<span class="font-title-sm text-title-sm">Bölgeler</span>
-</a>
-<!-- ACTIVE NAV ITEM: Intent matched to Analytics / Raporlama -->
-<a class="flex items-center gap-4 text-secondary dark:text-secondary font-bold border-l-2 border-secondary bg-surface-container-high px-4 py-3 hover:bg-surface-container-highest dark:hover:bg-surface-container-highest transition-colors" href="#" style="transform: scale(0.98); transition: transform 0.2s;">
-<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">analytics</span>
-<span class="font-title-sm text-title-sm">Analitik</span>
-</a>
-<a class="flex items-center gap-4 text-on-surface-variant dark:text-on-surface-variant px-4 py-3 hover:bg-surface-container-highest dark:hover:bg-surface-container-highest transition-colors group" href="#">
-<span class="material-symbols-outlined group-hover:text-primary transition-colors">health_and_safety</span>
-<span class="font-title-sm text-title-sm">Sistem Sağlığı</span>
-</a>
-<a class="flex items-center gap-4 text-on-surface-variant dark:text-on-surface-variant px-4 py-3 hover:bg-surface-container-highest dark:hover:bg-surface-container-highest transition-colors group" href="#">
-<span class="material-symbols-outlined group-hover:text-primary transition-colors">group</span>
-<span class="font-title-sm text-title-sm">Kullanıcılar</span>
-</a>
-<a class="flex items-center gap-4 text-on-surface-variant dark:text-on-surface-variant px-4 py-3 hover:bg-surface-container-highest dark:hover:bg-surface-container-highest transition-colors group" href="#">
-<span class="material-symbols-outlined group-hover:text-primary transition-colors">history</span>
-<span class="font-title-sm text-title-sm">Denetim Kaydı</span>
-</a>
-<a class="flex items-center gap-4 text-on-surface-variant dark:text-on-surface-variant px-4 py-3 hover:bg-surface-container-highest dark:hover:bg-surface-container-highest transition-colors group mt-auto mb-4 border-t border-outline-variant pt-4" href="#">
-<span class="material-symbols-outlined group-hover:text-primary transition-colors">settings</span>
-<span class="font-title-sm text-title-sm">Ayarlar</span>
-</a>
 </nav>
-</aside>
 <!-- Main Content Wrapper -->
 <div class="flex flex-col flex-1 ml-sidebar-width w-[calc(100%-theme('spacing.sidebar-width'))]">
 <!-- Shell: TopAppBar -->
 <header class="bg-surface dark:bg-surface border-b border-outline-variant dark:border-outline-variant flat no shadows flex justify-between items-center w-full px-container-padding h-16 sticky top-0 z-30">
 <div class="flex items-center gap-4">
-<h1 class="font-headline-md text-headline-md font-black text-on-surface dark:text-on-surface">VADAP Kontrol Paneli</h1>
+<h1 class="console-title">Mercek Kontrol Paneli</h1>
 <div class="h-6 w-px bg-outline-variant mx-2"></div>
 <h2 class="font-title-sm text-title-sm text-on-surface-variant">Analitik ve Raporlama</h2>
 </div>
 <div class="flex items-center gap-stack-md">
-<button class="font-label-caps text-label-caps text-primary border border-outline-variant hover:bg-surface-variant px-4 py-2 rounded uppercase transition-colors">Canlı İzle</button>
-<button class="font-label-caps text-label-caps text-on-surface border border-outline-variant hover:bg-surface-variant px-4 py-2 rounded uppercase transition-colors">Alarm Geçmişi</button>
+<a class="live-link" href="index.html"><span class="material-symbols-outlined" aria-hidden="true">live_tv</span>Canlı İzle</a>
+<a class="history-link" href="olaylar.html">Alarm Geçmişi</a>
 <div class="flex items-center gap-2 ml-4 border-l border-outline-variant pl-4">
 <button class="text-on-surface-variant hover:bg-surface-variant dark:hover:bg-surface-variant rounded-full p-2 transition-colors">
 <span class="material-symbols-outlined block">rss_feed</span>
@@ -413,7 +382,7 @@
 <tr class="border-b border-outline-variant/50 hover:bg-surface-container-highest transition-colors group">
 <td class="px-4 py-3 flex items-center gap-2">
 <span class="w-2 h-2 rounded-full bg-secondary"></span>
-                                    VADAP Core v4.2 (Derin Öğrenme)
+                                    Mercek Core v4.2 (Derin Öğrenme)
                                 </td>
 <td class="px-4 py-3 text-right">0.968</td>
 <td class="px-4 py-3 text-right">0.972</td>

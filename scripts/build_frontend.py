@@ -166,9 +166,9 @@ _LOGIN_REPLACEMENTS = [
 
     # 1) demo kimlik bilgileri: value="..." nitelikleri kaldirilir.
     (
-        'id="identityInput" placeholder="Örn: 489201 veya ad.soyad@vadap.gov.tr" '
+        'id="identityInput" placeholder="Örn: 489201 veya ad.soyad@kurum.tr" '
         'required="" type="text" value="op.demir@vadap.gov.tr">',
-        'id="identityInput" placeholder="Örn: 489201 veya ad.soyad@vadap.gov.tr" '
+        'id="identityInput" placeholder="Örn: 489201 veya ad.soyad@kurum.tr" '
         'required="" type="text">',
     ),
     (
