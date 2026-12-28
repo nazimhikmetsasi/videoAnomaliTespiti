@@ -1833,6 +1833,62 @@ görüntüsü (48,3 dk); süzgeçten önce 3 sn arayla ayrılan yanlış aday k�
 FALL 64, FIGHT 62, RUN 68. FIGHT adaylarının tamamı, FALL'ın %94'ü TCN'den;
 RUN'ın çoğu kuraldan. Süzgeç bunların çoğunu elemiyor.
 
+### B1 — oyalanma düzeltmesi ve hareket şartı (2026-12-28)
+
+Bütün kliplerin izleri bir kez çıkarıldı (`C:/veri/anomali/izler`); kural ve
+model GPU'da video işlemeden yeniden oynatılıyor. 5 koridor klibinde aday
+sayıları B0 ile birebir aynı çıktı. Betikler ve ara çıktılar
+`C:/veri/anomali/b1` (git dışı).
+
+**Oyalanma (`vision/rules/loiter.py`).** Kural artık 30. saniyede 2 sn'lik
+kesintisiz aday dizisi üretir, sonra 60 sn susar. Koridorda süzgeçten
+sonra 0 / 17 → **3 / 17** (süzgeçten önce 4 / 17). Uzun duran kişi için
+yaklaşık dakikada bir yeni olay oluşur (`RETRIGGER_SEC`).
+
+Kalan kaçırmaların başlıca nedeni tespit: 80–110 px boyundaki kişiler
+karelerin çoğunda bulunamıyor (bazılarında hiç), 150 px üstündekiler
+%96–100 bulunuyor. İkinci neden kimlik kopması: 30 sn'yi tek kimlikle
+tamamlayan iz az. Kaynak 384×288; yüksek çözünürlüklü kamerada durum
+ölçülmedi.
+
+**Yanlış alarmın nedeni.** Kişi boyu değil: yanlış FIGHT ve RUN her boyda
+benzer oranda, FALL 90–120 px'te biraz fazla. Model ayakta duran
+insanlara ortanca 0,92 güvenle FALL, 0,96 ile FIGHT diyor; güven eşiği
+ayırmaz. FALL için bir neden bulundu: CASIA düşme kliplerinin tamamı,
+yürüyüş kısmı dahil, FALL etiketli. Yandan çekilen kliplerde kişi iz
+boyunca hiç alçalmıyor, model yine de iz başlar başlamaz FALL diyor.
+
+**Hareket şartı (`vision/rules/arbiter.py`, `moved`).** Model tek
+başınaysa penceredeki hareket de aranır: FALL için aşağı hız ≥ 0,4 boy/sn,
+RUN ve FIGHT için uzuv hızı (%90'lık) ≥ 0,4 boy/sn. Kural adaylarına
+dokunulmaz. Eşikler eğitim izlerinde ve GMDCSA-24 kişi 1–2'de seçildi.
+
+Spark süzgecinden sonra:
+
+| | önce | sonra |
+|---|---|---|
+| düşme, kişi 3–4 (test) | 28 / 38 | 27 / 38 |
+| günlük klipte yanlış FALL, kişi 3–4 (test) | 13 / 42 | 5 / 42 |
+| düşme, kişi 1–2 (ayar) | 29 / 41 | 29 / 41 |
+| günlük klipte yanlış FALL, kişi 1–2 (ayar) | 13 / 39 | 4 / 39 |
+| ayrılmış klipler: FALL / RUN / FIGHT | 8/14, 13/29, 15/54 | 6/14, 13/29, 15/54 |
+| koridor, 48 dk normal: yanlış FALL / RUN / FIGHT (sn) | 180 / 167 / 288 | 11 / 130 / 204 |
+| BEHAVE: yakalanan RUN / FIGHT | 5/5, 6/6 | 5/5, 6/6 |
+| BEHAVE, 35 dk: yanlış FALL / RUN / FIGHT (sn) | 212 / 290 / 487 | 35 / 246 / 195 |
+
+- Kaybolan üç düşmenin her birinde yalnız 2 aday vardı ve aşağı hız yoktu
+  (≤ 0,16). `s3_fall_16`'da kişi yatay görünüyor, yani bu gerçek bir kayıp.
+- Test kümelerine tek kez bakılmadı: önce "gövde eğimi ≥ 55°" şartı
+  denendi ve onlarda da ölçüldü; eğitim izlerinde açılı kameradaki
+  düşmeleri elediği için bırakıldı. Son eşikler test kümelerine
+  bakılmadan seçildi, ama ölçüt seçimi tümüyle kör değil.
+- Yanlış FIGHT hâlâ yüksek ve kalan yanlış RUN'ın çoğu kuraldan geliyor:
+  eğitim izlerindeki 480 NORMAL klibin 85'inde RUN çıkıyor (yürüyüş).
+
+**Ayrı bulgu, canlıda doğrulanmadı:** ZONE_VIOLATION bölgede kalındığı
+sürece kesintisiz aday üretiyor; Spark oturumu ancak sessizlikte
+yayınladığı için alarm kişi bölgeden çıkınca geliyor olmalı.
+
 Worktree'de koşarken `models/tcn.pt` ve `models/tcn_meta.json` ana
 dizinden kopyalanmalı; yoksa hat sessizce yalnız kuralla koşar (yalnız bir
 uyarı satırı basar).
@@ -1843,13 +1899,13 @@ uyarı satırı basar).
 
 **Saha çekimi kalktı (2026-12-28): 14B açık veriyle yapılıyor.** Sıra:
 
-1. LOITERING adayı / Spark süzgeci uyuşmazlığını düzelt, koridoru yeniden
-   ölç; kaçan 13 olayın nedenine bak.
-2. Yanlış alarm: kalabalık / küçük kişide TCN neden FIGHT ve FALL diyor
-   (kişi boyu, güven dağılımı). İnce ayarın olumsuz örnekleri yalnız ev
-   içi; yetip yetmeyeceği buradan sonra belli olur.
-   TCN ince ayarı: GMDCSA-24 1.–2. kişi; önce / sonra tablosu 3.–4. kişi,
-   BEHAVE, CAVIAR koridor ve eski holdout'ta.
+1. ZONE_VIOLATION alarmı kişi bölgedeyken gelmeli: gecikmeyi testle
+   göster, LOITERING'deki aday dizisi yöntemiyle düzelt.
+2. TCN ince ayarı: CASIA düşme kliplerinde yürüyüş kısmını FALL'dan
+   çıkar, GMDCSA-24 1.–2. kişiyi ekle. Kalan yanlış FIGHT için sıradan
+   kalabalık örneği gerekirse CAVIAR koridor ikiye bölünür (ayrım değişir,
+   tezde yazılır); BEHAVE test kalır. RUN kuralının yürüyüşte tetiklenmesi
+   (`run_gait_speed`) aynı turda ölçülür.
 3. 15: ChokePoint ile yüz eşiği ve ReID dağılımı.
 4. 17: BEHAVE zemin noktalarıyla RUN önce / sonra.
 5. 14.5: bu kliplerin olaylarında iptal / kaçırma.

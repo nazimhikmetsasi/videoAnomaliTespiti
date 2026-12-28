@@ -14,6 +14,7 @@ import time
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -335,6 +336,39 @@ def test_loiter_cipa_modunda_kisa_kayma_sifirlamaz() -> None:
         if cand is not None:
             adaylar.append(cand)
     assert adaylar, "cipa modunda tek karelik kayma sifirlamamali"
+
+
+@pytest.mark.parametrize("fps", [25, 5])
+def test_loiter_spark_suzgecinden_gecer_ve_kisi_gitmeden_kapanir(fps: int) -> None:
+    """10 sn'de bir tek aday, 3 sn'lik oturum boslugunda hep hits=1 kaliyordu:
+    LOITERING hic olaya donusmedi. Kesintisiz aday da olmaz -- Spark oturumu
+    ancak sessizlikte yayinlar, alarm kisi gidince gelirdi."""
+    from eval.tcn_eval import session_filter
+    rule, th, anchor = LoiterRule(), Thresholds(loiter_sec=30), np.array([500.0, 300.0])
+    adaylar = []
+    for i in range(80 * fps):
+        cand = rule.check(_window(7, [_feat(i, ts=i / fps, centroid=anchor)]), th)
+        if cand is not None:
+            adaylar.append(cand)
+    gecen = [c.ts for c in session_filter(adaylar)]
+    assert gecen and 30.0 <= gecen[0] < 30.3
+    assert gecen[-1] < 33.0, "oturum kapanmali: 80 sn'lik bekleyiste tek olay"
+
+
+def test_loiter_dizisi_iz_kesilirse_yeniden_baslar() -> None:
+    """Dizi sirasinda kisi 3 sn'den uzun gorunmezse yarim oturum elenir;
+    kural susmak yerine diziyi bastan uretmeli."""
+    from eval.tcn_eval import session_filter
+    rule, th, anchor = LoiterRule(), Thresholds(loiter_sec=30), np.array([500.0, 300.0])
+    adaylar = []
+    for i in range(45 * 25):
+        ts = i / 25
+        if 30.5 < ts < 33.9:                        # STALE_SEC'ten kisa: durum yasar
+            continue
+        cand = rule.check(_window(7, [_feat(i, ts=ts, centroid=anchor)]), th)
+        if cand is not None:
+            adaylar.append(cand)
+    assert [c for c in session_filter(adaylar) if c.ts > 33.0]
 
 
 def test_fight_rule() -> None:

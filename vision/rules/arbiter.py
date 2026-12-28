@@ -6,10 +6,10 @@
 Karar tablosu (docs/ASAMA9_PLAN.md SS9.4):
 
     model guveni < tcn_min_conf        -> yalnizca kural adaylari  (rule)
-    model NORMAL disi + kural sessiz   -> model adayi              (model)
+    model NORMAL disi + kural sessiz   -> HAREKET sarti + model    (model)
     model ve kural ayni tipte          -> tek aday, skor maksimum  (hybrid)
     ZONE_VIOLATION / LOITERING         -> her zaman kural          (rule)
-    FIGHT                              -> model + YAKINLIK sarti     (model)
+    FIGHT                              -> ayrica YAKINLIK sarti     (model)
 
 FIGHT'in ayri tutulmasi: model TEK izi siniflandirir, kavga ikili bir
 olaydir. Bu yuzden modelin FIGHT oyu ancak iz YAKIN bir ciftin parcasiysa
@@ -21,6 +21,12 @@ FIGHT'i NORMAL'den ayirmiyor (0.5 ve ustu her esikte NORMAL orani daha
 yuksek, en uzun ardisik seri 1 kare) -- yani calismayan bir kurala
 baglanmak modelin FIGHT duyarliligini sifira cakiyordu (holdout F1: kural
 0.12, model 0.00). Yakinlik sarti ise tutuyor. Ayrim buradan geliyor.
+
+HAREKET sarti (2026-12-28, acik veri): model ayakta duran insanlara 0.9
+ustu guvenle FALL/RUN/FIGHT diyor, yani guven esigi bunlari ayirmiyor.
+Nedenlerinden biri egitim etiketi: CASIA dusme kliplerinin yuruyus kismi
+da FALL sayilmis. Model tek basinayken penceredeki fiziksel hareket de
+istenir. Kuralin da gordugu olaya dokunulmaz.
 """
 
 from __future__ import annotations
@@ -34,9 +40,14 @@ from vision.rules.engine import Candidate, RuleEngine
 from vision.rules.fight import close_pairs
 from vision.stages.features import EPS, TrackWindow
 
-MODEL_TYPES = ("FALL", "RUN")     # model bunlari kosulsuz uretebilir
+MODEL_TYPES = ("FALL", "RUN")     # model bunlari tek izle uretebilir
 PAIR_TYPES = ("FIGHT",)           # bunlar icin ayrica YAKIN cift sarti aranir
 RULE_ONLY = ("ZONE_VIOLATION", "LOITERING", "WRONG_DIRECTION")
+# Ayar kumesinde (egitim izleri + GMDCSA kisi 1-2) secildi: Spark suzgecinden
+# sonra gercek olay kaybi en az, yanlis en dusuk. FALL'da CASIA'nin acili
+# kamerasinda 9 klipten 2'si, yandan kamerada (kisi izde hic alcalmiyor) 5'i duser.
+MODEL_MIN_FALL_VY = 0.4   # penceredeki en yuksek asagi hiz, boy/sn (kural esigi 1.2)
+MODEL_MIN_LIMB = 0.4      # uzuv hizinin pencere %90'ligi, boy/sn; RUN ve FIGHT
 MODEL_EVERY_SEC = 0.2   # iki model kosusu arasi en az sure; 25 FPS'te 5 kare
 
 
@@ -54,6 +65,13 @@ def window_tensor(window: TrackWindow) -> np.ndarray | None:
             kp[i] = f.keypoints
     has_pose = np.array([f.keypoints is not None for f in frames])
     return resample(ts, bbox, kp, has_pose, t_end=window.last.ts)
+
+
+def moved(window: TrackWindow, label: str) -> bool:
+    """Penceredeki hareket modelin soyledigi tipe yetiyor mu?"""
+    if label == "FALL":
+        return max(f.norm_vy for f in window.frames) >= MODEL_MIN_FALL_VY
+    return float(np.percentile([f.limb_speed for f in window.frames], 90)) >= MODEL_MIN_LIMB
 
 
 class HybridArbiter:
@@ -155,6 +173,8 @@ class HybridArbiter:
                 if track_id not in pairs:
                     continue        # kavga ikili bir olaydir: yakin cift yoksa aday yok
             elif label not in MODEL_TYPES:
+                continue
+            if not moved(windows[track_id], label):
                 continue
             last = windows[track_id].last
             merged.append(Candidate(

@@ -47,29 +47,31 @@ class FakeTCN:
         return np.tile(self.row, (windows.shape[0], 1))
 
 
-def _feat(idx: int, has_pose: bool = True, cx: float = 500.0) -> FrameFeatures:
+def _feat(idx: int, has_pose: bool = True, cx: float = 500.0, vy: float = 1.0,
+          limb: float = 1.0) -> FrameFeatures:
     kp = np.zeros((17, 3), dtype=np.float32) if has_pose else None
     if kp is not None:
         kp[:, 2] = 0.9
     return FrameFeatures(
         idx=idx, ts=idx / 25.0, has_pose=has_pose, height=180.0,
         centroid=np.array([cx, 300.0]), foot=np.array([0.5, 0.9]), aspect=0.4,
-        norm_speed=0.0, norm_vy=0.0, body_tilt=0.0, spine_angle=0.0, knee_angle=180.0,
-        limb_speed=0.0, bbox=np.array([cx - 30, 200.0, cx + 30, 380.0]), keypoints=kp)
+        norm_speed=0.0, norm_vy=vy, body_tilt=0.0, spine_angle=0.0, knee_angle=180.0,
+        limb_speed=limb, bbox=np.array([cx - 30, 200.0, cx + 30, 380.0]), keypoints=kp)
 
 
 def _windows(track_id: int = 1, frames: int = WINDOW, posed: int = WINDOW,
-             cx: float = 500.0) -> dict:
+             cx: float = 500.0, **motion: float) -> dict:
     window = TrackWindow(track_id, maxlen=WINDOW)
     for i in range(frames):
-        window.frames.append(_feat(i, has_pose=i < posed, cx=cx))
+        window.frames.append(_feat(i, has_pose=i < posed, cx=cx, **motion))
     return {track_id: window}
 
 
-def _pair_windows(distance: float) -> dict:
+def _pair_windows(distance: float, **motion: float) -> dict:
     """Iki iz; merkez mesafesi `distance` piksel, bbox yuksekligi 180.
     Yakinlik = distance / 180, esik 1.20 -> 216 pikselin altinda YAKIN."""
-    return {**_windows(1, cx=500.0), **_windows(2, cx=500.0 + distance)}
+    return {**_windows(1, cx=500.0, **motion),
+            **_windows(2, cx=500.0 + distance, **motion)}
 
 
 def _cand(anomaly_type: str, track_ids: list[int], score: float = 0.5) -> Candidate:
@@ -146,6 +148,27 @@ def test_yakin_cift_varsa_model_fight_uretir() -> None:
     out = arbiter(_pair_windows(150.0))          # 150/180 = 0.83 < 1.20
     assert [c.anomaly_type for c in out] == ["FIGHT", "FIGHT"]
     assert {c.decided_by for c in out} == {"model"}
+
+
+@pytest.mark.parametrize("row, still, moving", [
+    ([0.05, 0.90, 0.03, 0.02], {"vy": 0.1}, {"vy": 0.5}),        # FALL: asagi hiz
+    ([0.02, 0.03, 0.90, 0.05], {"limb": 0.1}, {"limb": 0.5}),    # RUN: uzuv hizi
+    ([0.02, 0.03, 0.05, 0.90], {"limb": 0.1}, {"limb": 0.5}),    # FIGHT: uzuv hizi
+])
+def test_model_hareketsiz_izde_tek_basina_aday_uretmez(row, still, moving) -> None:
+    """Acik veri olcumu (2026-12-28): model ayakta duran kisiye 0.9 ustu
+    guvenle FALL/RUN/FIGHT diyor; guven esigi ayirmiyor, hareket ayiriyor."""
+    def run(motion):
+        arbiter = HybridArbiter(FakeRules([]), FakeTCN(row), min_conf=0.60, every_sec=0.0)
+        return arbiter(_pair_windows(150.0, **motion))
+    assert run(still) == []
+    assert len(run(moving)) == 2
+
+
+def test_hareket_sarti_kural_adayina_dokunmaz() -> None:
+    arbiter = HybridArbiter(FakeRules([_cand("FALL", [1])]), FakeTCN([0.05, 0.90, 0.03, 0.02]),
+                            min_conf=0.60, every_sec=0.0)
+    assert [c.decided_by for c in arbiter(_windows(vy=0.0))] == ["hybrid"]
 
 
 def test_fight_kural_yakaladiginda_hibrite_yukselir() -> None:
