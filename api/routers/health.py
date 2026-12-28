@@ -38,8 +38,13 @@ _LATEST_PIPELINE = [
 
 def _latest_health_docs(mongo: Database) -> dict[str, dict]:
     """camera_health'teki her HAM camera_id degeri (ad ya da id metni) icin
-    en son belge -- kamera basina ayri sorgu yerine tek aggregate (N+1 yok)."""
-    return {row["_id"]: row["doc"] for row in mongo.camera_health.aggregate(_LATEST_PIPELINE)}
+    en son belge -- kamera basina ayri sorgu yerine tek aggregate (N+1 yok).
+
+    ts'i sayi olan eski belgeler atlanir: TTL yalniz Date'te calistigi icin
+    hic silinmezler, tarihli belgeler silinince en yeni onlar kalir. BSON'da
+    Date sayidan buyuktur, yani tarihli belge varsa zaten ilk gelir."""
+    return {row["_id"]: row["doc"] for row in mongo.camera_health.aggregate(_LATEST_PIPELINE)
+            if isinstance(row["doc"].get("ts"), datetime.datetime)}
 
 
 # Spark bir oturumu en az 2 adayla kabul eder (spark_min_hits); pencerede 20

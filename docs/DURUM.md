@@ -1901,7 +1901,28 @@ sonrası izleme kesilmemiş adayları görür.
 - Kayda geçen süre uzun olayda en az süredir; rapor metni "en az" der.
 - Panelden 3 sn'den büyük `spark_min_sec` girilirse 3 sn sayılır, yoksa
   hiçbir olay geçemezdi.
-- Spark ve Kafka açıkken uçtan uca denenmedi.
+- **Canlı deneme** (2026-12-28; `zone_01` gerçek hızda, Kafka + Spark).
+  Olayın yayınlandığı an, klip saniyesi:
+
+  | olay | sınırlayıcı kapalı | sınırlayıcı açık |
+  |---|---|---|
+  | bölge ihlali (kişi 14,4–42,1 sn içeride) | 50,2 | **24,6** |
+  | bölgede koşu (34,4–40,5 sn) | 48,2 | 45,1 |
+  | koşu (11,6–12,8 sn) | 20,3 | 20,6 |
+  | ikinci kişinin bölge ihlali | 62,8 | 62,1 |
+
+  Alarm artık kişi içerideyken geliyor; girişten ~10 sn sonra (3 sn aday,
+  3 sn oturum boşluğu, gerisi su işareti ve Spark tetiklemesi).
+- Yığın yeni derlenmişken yapılan ilk koşuda 145 kare düştü; koşu 12,6.
+  saniyede görüldü ve 1 sn'lik süre şartını doldurmadığı için olay olmadı.
+  Makine sakinken (10–17 düşen kare) geldi. Yük altında kısa koşu kaçabilir.
+- Göç API açılışında uygulandı: kayıtlı iki ayar satırı ve sütun
+  varsayılanı 1,50.
+- Aynı turda bulunan eski hata: `/api/health/cameras`, `ts` alanı sayı olan
+  Ağustos'tan kalma bir `camera_health` belgesi yüzünden çöküyordu. TTL
+  yalnız tarih alanını siler; kameralar 7 günden uzun kapalı kalınca en
+  yeni belge o kalıyordu. Artık atlanıyor (`api/routers/health.py`).
+- Testler, veritabanları açıkken: 700 geçti, 2 atlandı.
 
 **Koşu eşiği.** `run_gait_speed` 1,20 → **1,50**. Eğitim tarafındaki 595
 klipte yürüyüşte yanlış RUN 84 → 49 klip, yakalanan koşu 47 → 46. 1,80
@@ -1968,14 +1989,11 @@ uyarı satırı basar).
 
 **Saha çekimi kalktı (2026-12-28): 14B açık veriyle yapılıyor.** Sıra:
 
-1. Yığını yeni kodla derle, `EventLimiter`'ı Spark ve Kafka açıkken dene
-   (bölgede duran kişi, alarm kişi içerideyken gelmeli); göç uygulandı mı
-   bak.
-2. BEHAVE'de kalan yanlış FIGHT: hangi sahnelerde, yakın duran gruplar mı.
-3. 15: ChokePoint ile yüz eşiği ve ReID dağılımı.
-4. 17: BEHAVE zemin noktalarıyla RUN önce / sonra.
-5. 14.5: bu kliplerin olaylarında iptal / kaçırma.
-6. 18 (24 saatlik koşu), 19 (tez; "saha" değil "açık veri kümeleri").
+1. BEHAVE'de kalan yanlış FIGHT: hangi sahnelerde, yakın duran gruplar mı.
+2. 15: ChokePoint ile yüz eşiği ve ReID dağılımı.
+3. 17: BEHAVE zemin noktalarıyla RUN önce / sonra.
+4. 14.5: bu kliplerin olaylarında iptal / kaçırma.
+5. 18 (24 saatlik koşu), 19 (tez; "saha" değil "açık veri kümeleri").
 
 Ayrıntı: "Aşama 14B". Aşağıdaki çekim adımları geçersiz, geçmiş için
 duruyor.

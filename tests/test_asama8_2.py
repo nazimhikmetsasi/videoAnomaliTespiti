@@ -215,3 +215,14 @@ def test_cameras_health_against_real_db_handles_empty_collection() -> None:
             assert row.name
     finally:
         db.close()
+
+
+def test_latest_health_docs_sayi_zamanli_eski_belgeyi_atlar() -> None:
+    from types import SimpleNamespace
+
+    from api.routers.health import _latest_health_docs
+
+    iyi = {"ts": datetime.datetime(2026, 12, 28)}
+    rows = [{"_id": "fall_01", "doc": {"ts": 1787922965.47}}, {"_id": "run_01", "doc": iyi}]
+    mongo = SimpleNamespace(camera_health=SimpleNamespace(aggregate=lambda _: rows))
+    assert _latest_health_docs(mongo) == {"run_01": iyi}
