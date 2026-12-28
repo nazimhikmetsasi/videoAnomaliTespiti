@@ -1,10 +1,10 @@
 """Acik veri kumelerinin etiketlerini `field_eval` bicimine cevirir (Asama 14B).
 
 Saha cekimi yerine gecer. Klipler ve uretilen etiketler depo disinda durur
-(varsayilan kok C:/veri/anomali); depoda yalniz bu donusturucu vardir.
+(varsayilan kok D:/veri/anomali); depoda yalniz bu donusturucu vardir.
 
-    venv\\Scripts\\python.exe -m eval.open_data --root C:/veri/anomali
-    venv\\Scripts\\python.exe -m eval.field_eval --clips C:/veri/anomali/behave --annotations C:/veri/anomali/etiket/behave --out logs/open_behave.json
+    venv\\Scripts\\python.exe -m eval.open_data --root D:/veri/anomali
+    venv\\Scripts\\python.exe -m eval.field_eval --clips D:/veri/anomali/behave --annotations D:/veri/anomali/etiket/behave --out logs/open_behave.json
 
 - **CAVIAR** (elle cizilmis kutu + hareket etiketi). Koridor klipleri
   (`*cor`, `*front`) olculur. Lobi klipleri neredeyse tepeden bakan balik
@@ -140,7 +140,7 @@ def write(out: Path, stem: str, video: Path, events: list[dict], **extra) -> Non
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Acik veri etiketlerini cevirir")
-    ap.add_argument("--root", default="C:/veri/anomali")
+    ap.add_argument("--root", default="D:/veri/anomali")
     root = Path(ap.parse_args(argv).root)
     count: dict[tuple[str, str], int] = defaultdict(int)
 

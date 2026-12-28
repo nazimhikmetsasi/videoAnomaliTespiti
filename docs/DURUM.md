@@ -1763,7 +1763,7 @@ Ayrıntı plan §0.
 ## Aşama 14B — çekim yerine açık veri (2026-12-28)
 
 Kullanıcı çekim yapamıyor. Bekleyen ölçümler açık veri kümeleriyle
-yapılır. Klipler ve üretilen etiketler depo dışında, `C:/veri/anomali`
+yapılır. Klipler ve üretilen etiketler depo dışında, `D:/veri/anomali`
 altında (OneDrive binlerce kareyi eşitlemesin); depoda yalnız dönüştürücü
 var: `eval/open_data.py`.
 
@@ -1775,7 +1775,8 @@ var: `eval/open_data.py`.
 | GMDCSA-24 | 160 | 79 düşme, 81 günlük hareket | FALL; karanlık (46 klip); TCN ince ayarı | CC BY 4.0 |
 | ChokePoint P1E_S1, S2 | 25 kişi | kimlik | yüz eşiği, yabancıyı bilinen sayma, ReID (15) | CC BY-NC 4.0 |
 
-Bu kümelerin hiçbiri TCN eğitiminde kullanılmadı.
+B0 ve B1'de bu kümelerin hiçbiri TCN eğitiminde kullanılmadı; B2'de
+GMDCSA-24 kişi 1–2 ve koridorun yarısı eğitime girdi.
 
 **Etiket kararları**
 - LOITERING etiketi CAVIAR'ın elle çizilmiş kutularından türetilir; tanım
@@ -1789,7 +1790,8 @@ Bu kümelerin hiçbiri TCN eğitiminde kullanılmadı.
 
 **Eğitim / test ayrımı (sonuçlar görülmeden sabitlendi):** ince ayar
 yalnız GMDCSA-24'ün 1. ve 2. kişileriyle; 3. ve 4. kişiler, CAVIAR ve
-BEHAVE yalnız test.
+BEHAVE yalnız test. **B2'de değişti:** koridor senaryolarının yarısı
+eğitime alındı (gerekçe B2'de).
 
 **Karşılanmayanlar**
 - 13.4 "kalkamadı" kararı (25 sn yerde kalma): CAVIAR'da en uzunu ~17 sn,
@@ -1835,15 +1837,15 @@ RUN'ın çoğu kuraldan. Süzgeç bunların çoğunu elemiyor.
 
 ### B1 — oyalanma düzeltmesi ve hareket şartı (2026-12-28)
 
-Bütün kliplerin izleri bir kez çıkarıldı (`C:/veri/anomali/izler`); kural ve
+Bütün kliplerin izleri bir kez çıkarıldı (`D:/veri/anomali/izler`); kural ve
 model GPU'da video işlemeden yeniden oynatılıyor. 5 koridor klibinde aday
 sayıları B0 ile birebir aynı çıktı. Betikler ve ara çıktılar
-`C:/veri/anomali/b1` (git dışı).
+`D:/veri/anomali/b1` (git dışı).
 
-**Oyalanma (`vision/rules/loiter.py`).** Kural artık 30. saniyede 2 sn'lik
-kesintisiz aday dizisi üretir, sonra 60 sn susar. Koridorda süzgeçten
-sonra 0 / 17 → **3 / 17** (süzgeçten önce 4 / 17). Uzun duran kişi için
-yaklaşık dakikada bir yeni olay oluşur (`RETRIGGER_SEC`).
+**Oyalanma (`vision/rules/loiter.py`).** Kural 30. saniyeden sonra
+kesintisiz aday üretir. Koridorda süzgeçten sonra 0 / 17 → **3 / 17**
+(süzgeçten önce 4 / 17). Diziyi olay başına kesen kısım B2'de ortak
+sınırlayıcıya taşındı.
 
 Kalan kaçırmaların başlıca nedeni tespit: 80–110 px boyundaki kişiler
 karelerin çoğunda bulunamıyor (bazılarında hiç), 150 px üstündekiler
@@ -1885,9 +1887,76 @@ Spark süzgecinden sonra:
 - Yanlış FIGHT hâlâ yüksek ve kalan yanlış RUN'ın çoğu kuraldan geliyor:
   eğitim izlerindeki 480 NORMAL klibin 85'inde RUN çıkıyor (yürüyüş).
 
-**Ayrı bulgu, canlıda doğrulanmadı:** ZONE_VIOLATION bölgede kalındığı
-sürece kesintisiz aday üretiyor; Spark oturumu ancak sessizlikte
-yayınladığı için alarm kişi bölgeden çıkınca geliyor olmalı.
+### B2 — geç alarm, koşu eşiği, yeniden eğitim (2026-12-28)
+
+**Geç alarm (`vision/publish.py`, `EventLimiter`).** Spark oturumu append
+kipinde ancak 3 sn sessizlikten sonra yayınlanır. Kesintisiz aday üreten
+her olayda (bölgede duran kişi, uzun kavga) alarm olay bitince geliyordu.
+Artık iz ve tip başına ilk 3 sn'lik aday Kafka'ya ve kanıta gider, olay
+sürdükçe susulur, 60 sn'de bir yinelenir. Canlı panel etiketleri ve düşme
+sonrası izleme kesilmemiş adayları görür.
+
+- `zone_01`, gerçek görü hattı: bölge olayının oturumu 47,1 → **22,4 sn**'de
+  kapanıyor (kişi 14,4. sn'de giriyor); öbür üç olay aynı.
+- Kayda geçen süre uzun olayda en az süredir; rapor metni "en az" der.
+- Panelden 3 sn'den büyük `spark_min_sec` girilirse 3 sn sayılır, yoksa
+  hiçbir olay geçemezdi.
+- Spark ve Kafka açıkken uçtan uca denenmedi.
+
+**Koşu eşiği.** `run_gait_speed` 1,20 → **1,50**. Eğitim tarafındaki 595
+klipte yürüyüşte yanlış RUN 84 → 49 klip, yakalanan koşu 47 → 46. 1,80
+yanlışı 14'e indiriyor ama `run_01`'i neredeyse kaçırıyor. Var olan
+veritabanı API açılışında güncellenir (`api/db/migrate.py`).
+
+**Yeniden eğitim (`eval/open_train.py`).** Kademeli; her satır 3 farklı
+başlangıcın ortalaması, koşu eşiği 1,50, hareket şartı açık, Spark
+süzgecinden sonra. Koridor sütunları yalnız test yarısı (13 senaryo).
+
+| eğitim kümesi | düşme, kişi 3–4 | yanlış FALL, kişi 3–4 | koridor yanlış FALL / RUN / FIGHT (sn) | BEHAVE yanlış FALL / RUN / FIGHT (sn) |
+|---|---|---|---|---|
+| E0: eski küme | 26,3 / 38 | 7,7 / 42 | 11 / 40 / 71 | 38 / 126 / 207 |
+| E1: etiket düzeltmesi | 29,0 / 38 | 9,7 / 42 | 16 / 41 / 84 | 9 / 134 / 245 |
+| E2: + GMDCSA-24 kişi 1–2 | 29,3 / 38 | 8,3 / 42 | 26 / 44 / 72 | 15 / 131 / 243 |
+| **E3: + koridorun yarısı** | **31,3 / 38** | 7,0 / 42 | **4 / 11 / 12** | 21 / 130 / 174 |
+
+- E1: CASIA düşme kliplerinde düşme anı izden türetildi, öncesi NORMAL.
+  Yandan kameradaki 11 klibin hiçbirinde kişi izde alçalmıyor.
+- E2: E1 + GMDCSA-24 kişi 1–2. E3: E2 + koridor senaryolarının yarısı
+  NORMAL. Etiket düzeltmesi tek başına yanlış kavgayı azaltmadı; azaltan
+  sıradan kalabalık görüntüsü oldu.
+- BEHAVE'de RUN 5 / 5; FIGHT ortalama 5,7 / 6 (E0 ve E3 aynı).
+- Ayrılmış eski klipler (FALL 14, RUN 29, FIGHT 54): 6 / 13 / 14,3 →
+  5,7 / 13 / 14,3.
+
+**Ayrım değişikliği.** B0'dan önce "CAVIAR yalnız test" denmişti. Yanlış
+FIGHT için ev içi olumsuz örnek yetmeyince koridor senaryoları ikiye
+bölündü (ada göre bir atlayarak; aynı sahnenin iki kamerası aynı tarafta).
+Koridor sonucu bu yüzden aynı kameranın başka sahneleri için geçerlidir;
+görülmemiş kamera için BEHAVE'e bakılmalı. Orada yanlış FIGHT hâlâ yüksek
+(35 dakikada ~200 sn).
+
+**Son model:** E3 kümesi depodaki betikle baştan kuruldu, varsayılan başlangıçla
+eğitildi (başlangıç test sonucuna bakılarak seçilmedi). Ağırlık git dışı;
+yedeği `D:/veri/anomali/egitim`, önceki model oradaki `eski_model` klasöründe.
+
+| | önceki model, eşik 1,20 | son model, eşik 1,50 |
+|---|---|---|
+| düşme, kişi 3–4 | 27 / 38 | 31 / 38 |
+| yanlış FALL, kişi 3–4 | 5 / 42 | 8 / 42 |
+| koridor yanlış FALL / RUN / FIGHT (sn) | 7 / 59 / 90 | 3 / 14 / 16 |
+| BEHAVE yanlış FALL / RUN / FIGHT (sn) | 35 / 246 / 196 | 8 / 125 / 202 |
+| BEHAVE yakalanan RUN / FIGHT | 5/5, 6/6 | 5/5, 6/6 |
+| ayrılmış klipler FALL / RUN / FIGHT | 6/14, 13/29, 14/54 | 6/14, 13/29, 15/54 |
+
+- Günlük harekette yanlış FALL 5'ten 8'e çıktı; önceki kümenin 3
+  başlangıçlı ortalaması 7,7 olduğu için fark başlangıç şansı içinde.
+- Görülmemiş kamerada (BEHAVE) yanlış FIGHT **azalmadı**. 3 başlangıçlı E3
+  ortalaması 174, aralığı 141–214 sn. E3'ün tek başlangıcında incelenen
+  168 sn'nin 55'i birlikte duran ya da yürüyen grupta, 97'si etiketsiz
+  anda, 14'ü gerçek kavganın 10 sn yakınında.
+- `run_01` (koşu) 2,2. sn'de, `fall_01` (düşme) 5,8. sn'de yakalanıyor;
+  `normal_01` sessiz. `mixed_01`'deki koşu önceden de kaçıyordu, hâlâ
+  kaçıyor.
 
 Worktree'de koşarken `models/tcn.pt` ve `models/tcn_meta.json` ana
 dizinden kopyalanmalı; yoksa hat sessizce yalnız kuralla koşar (yalnız bir
@@ -1899,13 +1968,10 @@ uyarı satırı basar).
 
 **Saha çekimi kalktı (2026-12-28): 14B açık veriyle yapılıyor.** Sıra:
 
-1. ZONE_VIOLATION alarmı kişi bölgedeyken gelmeli: gecikmeyi testle
-   göster, LOITERING'deki aday dizisi yöntemiyle düzelt.
-2. TCN ince ayarı: CASIA düşme kliplerinde yürüyüş kısmını FALL'dan
-   çıkar, GMDCSA-24 1.–2. kişiyi ekle. Kalan yanlış FIGHT için sıradan
-   kalabalık örneği gerekirse CAVIAR koridor ikiye bölünür (ayrım değişir,
-   tezde yazılır); BEHAVE test kalır. RUN kuralının yürüyüşte tetiklenmesi
-   (`run_gait_speed`) aynı turda ölçülür.
+1. Yığını yeni kodla derle, `EventLimiter`'ı Spark ve Kafka açıkken dene
+   (bölgede duran kişi, alarm kişi içerideyken gelmeli); göç uygulandı mı
+   bak.
+2. BEHAVE'de kalan yanlış FIGHT: hangi sahnelerde, yakın duran gruplar mı.
 3. 15: ChokePoint ile yüz eşiği ve ReID dağılımı.
 4. 17: BEHAVE zemin noktalarıyla RUN önce / sonra.
 5. 14.5: bu kliplerin olaylarında iptal / kaçırma.
@@ -2124,7 +2190,10 @@ Panel `http://localhost:8000`, kullanıcı `admin`, şifre `.env`'deki
 | 2026-12-01 | Koruma yalnız "hareketli kamera" işaretlilerde | Sabit kamerada kazancı yok; gece/gündüz geçişinde bölge alarmlarını susturma riski var |
 | 2026-12-01 | Koruma 1 sn kararlılık şartı kısaltılmadı | `zone_01`'de hareketin ilk 1,5 sn'sinde 37 bölge adayı kalıyor; eşik klibe uydurulmaz |
 | 2026-12-28 | Saha çekimi yerine açık veri kümeleri | Kullanıcının çekim olanağı yok; kümeler eğitimde kullanılmadı, daha çok kişi ve sahne var. Bedeli: gerçek kamera ve 25 sn yerde kalma ölçülmüyor |
-| 2026-12-28 | İnce ayar yalnız GMDCSA-24 1.–2. kişi; gerisi test | Ayrım B0 sonuçları görülmeden sabitlendi; kişi bazında ayrık |
+| 2026-12-28 | Alarm kesme tek yerde (`EventLimiter`), kural başına değil | Geç alarm kesintisiz aday üreten her kuralda vardı. Bedeli: uzun olayın kayıtlı süresi alt sınır, dakikada bir yeni olay |
+| 2026-12-28 | Koridor senaryolarının yarısı eğitime alındı | Yanlış FIGHT ev içi olumsuz örnekle azalmadı. Bedeli: koridor artık görülmemiş kamera sayılmaz; o rol BEHAVE'in |
+| 2026-12-28 | `run_gait_speed` 1,20 → 1,50 | Eski değer birkaç kliple seçilmişti; 595 klipte yürüyüşte yanlış RUN 84 → 49, koşu 47 → 46 |
+| 2026-12-28 | İnce ayar yalnız GMDCSA-24 1.–2. kişi; gerisi test (koridor için değişti, üst satır) | Ayrım B0 sonuçları görülmeden sabitlendi; kişi bazında ayrık |
 | 2026-12-01 | Zemin hızı RUN'a üçüncü yol, 2,5 m/s | Hızlı yürüyüş ~1,5–2,0 m/s; kalibrasyon yoksa davranış aynı |
 | 2026-11-23 | WebSocket istemci sayacı `(tür, kamera)` başına | Tek süreç çoklu kamerada bir kamerayı izleyen istemci bütün kameralara her karede JPEG kodlatıyordu |
 | 2026-11-23 | Kamera kaynağı proje köküne göreli | Mutlak yol, proje taşınınca bütün dosya kameralarını açılmaz yaptı (13.1) |

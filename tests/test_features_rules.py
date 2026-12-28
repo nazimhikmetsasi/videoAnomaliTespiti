@@ -341,24 +341,28 @@ def test_loiter_cipa_modunda_kisa_kayma_sifirlamaz() -> None:
 @pytest.mark.parametrize("fps", [25, 5])
 def test_loiter_spark_suzgecinden_gecer_ve_kisi_gitmeden_kapanir(fps: int) -> None:
     """10 sn'de bir tek aday, 3 sn'lik oturum boslugunda hep hits=1 kaliyordu:
-    LOITERING hic olaya donusmedi. Kesintisiz aday da olmaz -- Spark oturumu
-    ancak sessizlikte yayinlar, alarm kisi gidince gelirdi."""
+    LOITERING hic olaya donusmedi. Kural artik kesintisiz aday uretir,
+    diziyi EventLimiter keser."""
     from eval.tcn_eval import session_filter
+    from vision.publish import EventLimiter
+    limiter = EventLimiter()
     rule, th, anchor = LoiterRule(), Thresholds(loiter_sec=30), np.array([500.0, 300.0])
     adaylar = []
     for i in range(80 * fps):
         cand = rule.check(_window(7, [_feat(i, ts=i / fps, centroid=anchor)]), th)
         if cand is not None:
-            adaylar.append(cand)
+            adaylar += limiter([cand])
     gecen = [c.ts for c in session_filter(adaylar)]
     assert gecen and 30.0 <= gecen[0] < 30.3
-    assert gecen[-1] < 33.0, "oturum kapanmali: 80 sn'lik bekleyiste tek olay"
+    assert gecen[-1] < 33.5, "oturum kapanmali: 80 sn'lik bekleyiste tek olay"
 
 
 def test_loiter_dizisi_iz_kesilirse_yeniden_baslar() -> None:
     """Dizi sirasinda kisi 3 sn'den uzun gorunmezse yarim oturum elenir;
     kural susmak yerine diziyi bastan uretmeli."""
     from eval.tcn_eval import session_filter
+    from vision.publish import EventLimiter
+    limiter = EventLimiter()
     rule, th, anchor = LoiterRule(), Thresholds(loiter_sec=30), np.array([500.0, 300.0])
     adaylar = []
     for i in range(45 * 25):
@@ -367,7 +371,7 @@ def test_loiter_dizisi_iz_kesilirse_yeniden_baslar() -> None:
             continue
         cand = rule.check(_window(7, [_feat(i, ts=ts, centroid=anchor)]), th)
         if cand is not None:
-            adaylar.append(cand)
+            adaylar += limiter([cand])
     assert [c for c in session_filter(adaylar) if c.ts > 33.0]
 
 

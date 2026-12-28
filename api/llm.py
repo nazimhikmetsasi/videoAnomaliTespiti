@@ -94,7 +94,7 @@ def template_report(ctx: dict) -> str:
     # "saatinde": kesme isaretli ek (…'te / …'de / …'da) saniye rakamina gore
     # degisir ve sabit yazilinca cumlenin dortte ucu yanlis cikar.
     return (f"{camera} kamerasında{bolge} {zaman} saatinde {kisi} {action}. "
-            f"Olay {sure} saniye sürdü, güven skoru {guven}.")
+            f"Olay en az {sure} saniye sürdü, güven skoru {guven}.")
 
 
 def build_prompt(ctx: dict) -> str:
@@ -122,7 +122,7 @@ def build_prompt(ctx: dict) -> str:
         f"Kamera: {ctx.get('camera_name') or 'bilinmiyor'}\n"
         f"Eylem: {action_phrase(ctx.get('anomaly_type') or '')}\n"
         f"Kişi sayısı: {ctx.get('track_count') or 1}\n"
-        f"Süre: {sure} saniye\n"
+        f"Süre: en az {sure} saniye\n"
         f"Güven: {guven}\n"
         f"Zaman: {_format_zaman(ctx.get('started_at'))}"
     )

@@ -54,7 +54,8 @@ def load_urfd_labels(path: Path) -> dict[str, set[int]]:
     1 yerde. Bu dosya olmadan klibin ~%40'i (dusme ONCESI yuruyus) FALL
     etiketi aliyordu ve model yuruyusu dusme saniyordu (olculdu: FALL
     kesinlik 0.300). CASIA dusme kliplerinde boyle bir anotasyon yok,
-    onlar klip etiketiyle kalir — kabul edilen gurultu.
+    onlar burada klip etiketiyle kalir; dusme anini `eval/open_train.py`
+    izden turetir.
     """
     if not path.exists():
         return {}

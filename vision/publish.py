@@ -15,6 +15,7 @@ import json
 
 from confluent_kafka import Producer
 
+from stream.filters import MAX_EVENT_SEC
 from vision.rules.engine import Candidate
 from vision.rules.postfall import FallOutcome
 
@@ -24,6 +25,8 @@ EOS_TYPE = "_EOS"
 TICK_TYPE = "_TICK"      # nabiz: aday yokken de Spark su isaretini ilerletir
 EOS_LEAD_SEC = 15.0      # akis sonu isaretcisi bu kadar ileri damgalanir (SS5.5)
 SCHEMA_VERSION = 1
+SERIES_GAP_SEC = 3.0     # spark_window_sec varsayilani: bu kadar sessizlik olayi bitirir
+REPEAT_SEC = 60.0        # suren olay bu aralikla yeni olay (ve bildirim) uretir
 
 
 def _track_key(track_ids: list[int]) -> str:
@@ -34,6 +37,37 @@ def _track_key(track_ids: list[int]) -> str:
 def tick_due(last_tick: float | None, now: float, tick_sec: float) -> bool:
     """Nabiz zamani geldi mi? tick_sec<=0 kapali; ilk cagri hemen nabiz atar."""
     return tick_sec > 0 and (last_tick is None or now - last_tick >= tick_sec)
+
+
+class EventLimiter:
+    """Suren olayin adaylarini keser ki Spark oturumu olay SURERKEN kapansin.
+
+    session_window append kipinde sonuc ancak SERIES_GAP_SEC sessizlikten
+    sonra cikar; bolgede duran ya da uzun kavga eden kisi kesintisiz aday
+    urettigi icin alarm olay bitince geliyordu. Iz + tip basina ilk
+    MAX_EVENT_SEC gecer, sonra seri surdukce susulur; REPEAT_SEC'te bir
+    yinelenir. Kisa olaylar aynen gecer. Kayda gecen sure bu yuzden "en az"dir.
+    """
+
+    def __init__(self) -> None:
+        self._series: dict[tuple[str, str], list[float]] = {}   # [ilk, son gonderilen, son gorulen]
+
+    def __call__(self, candidates: list[Candidate]) -> list[Candidate]:
+        out: list[Candidate] = []
+        for cand in candidates:
+            key = (_track_key(cand.track_ids), cand.anomaly_type)
+            s = self._series.get(key)
+            if s is None or cand.ts - s[2] >= SERIES_GAP_SEC or cand.ts - s[0] >= REPEAT_SEC:
+                s = self._series[key] = [cand.ts, cand.ts, cand.ts]
+                out.append(cand)
+            elif s[1] - s[0] < MAX_EVENT_SEC:
+                s[1] = cand.ts
+                out.append(cand)
+            s[2] = cand.ts
+        if out:      # yeni seri ancak burada dogar; eskiyenler de burada duser
+            self._series = {k: s for k, s in self._series.items()
+                            if out[-1].ts - s[2] < SERIES_GAP_SEC}
+        return out
 
 
 def candidate_to_dict(cand: Candidate, camera_id: str, epoch_base: float) -> dict:

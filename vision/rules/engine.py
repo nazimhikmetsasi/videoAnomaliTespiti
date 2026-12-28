@@ -31,10 +31,12 @@ class Thresholds:
     run_norm_speed: float = 1.80    # SS10.5#2: NORMAL p90 (0.648) >= olay p10 (0.037), ortusuyor -- olculemedi, varsayilan korundu
     # Kayan medyan penceresi 50 kareye cikarilinca olculdu: NORMAL p95 1.00,
     # p99 1.44; gercek kosu (run_01) medyani 1.46 ve klip boyunca 1.45-1.66
-    # bandinda kaliyor. 1.20 ikisinin arasindadir. 10 karelik pencerede ayrim
-    # yoktu (NORMAL p95 1.28) -- yuruyusun tek adimlik sicramasi mediana
-    # tasiyordu.
-    run_gait_speed: float = 1.20
+    # bandinda kaliyor. 10 karelik pencerede ayrim yoktu (NORMAL p95 1.28) --
+    # yuruyusun tek adimlik sicramasi mediana tasiyordu.
+    # 1.20 -> 1.50 (2026-12-28, 595 egitim klibi): yuruyuste yanlis RUN 84 ->
+    # 49 klip, yakalanan kosu 47 -> 46. 1.80 yanlisi 14'e indirir ama run_01'i
+    # kaciriyor.
+    run_gait_speed: float = 1.50
     loiter_sec: int = 30
     fight_proximity: float = 1.20
     # DB sutunu olarak kaliyor; vision tarafi artik okumuyor, pencereler saniye

@@ -27,7 +27,7 @@ import numpy as np
 from vision.evidence import EvidenceWriter, default_mongo_url
 from vision.face import SAMPLE_SEC
 from vision.health_client import HealthClient
-from vision.publish import CandidatePublisher, tick_due
+from vision.publish import CandidatePublisher, EventLimiter, tick_due
 from vision.rules.engine import Candidate, RuleEngine, Zone
 from vision.rules.zone import upgrade_run_in_zone
 from vision.rules.postfall import DECIDE_SEC, FallOutcome, PostFallMonitor
@@ -193,6 +193,7 @@ class CameraPipeline:
         self.health_client: HealthClient | None = None
 
         self.all_candidates: list[Candidate] = []
+        self.event_limiter = EventLimiter()
         self.postfall: PostFallMonitor | None = None
         self.all_outcomes: list[FallOutcome] = []
         self.pre_ms: list[float] = []
@@ -353,6 +354,7 @@ class CameraPipeline:
 
         active_labels: dict[int, str] = {}
         candidates: list[Candidate] = []
+        events: list[Candidate] = []      # Kafka'ya ve kanita giden kisim
         if args.rules:
             t4 = time.perf_counter()
             tracks = self.smoother(tracks, ts)
@@ -370,7 +372,8 @@ class CameraPipeline:
                                                  self.rule_engine.zones, now)
             for cand in candidates:
                 cand.event_time = now
-            self.candidates_total += len(candidates)
+            events = self.event_limiter(candidates)
+            self.candidates_total += len(events)
             outcomes = self.postfall.update(windows, candidates, ts,
                                             self.rule_engine.thresholds)
             self.all_outcomes.extend(outcomes)
@@ -383,7 +386,7 @@ class CameraPipeline:
             self.all_candidates.extend(candidates)
             if self.publisher is not None:
                 tp0 = time.perf_counter()
-                self.publisher(candidates)
+                self.publisher(events)
                 # Nabiz isleme dongusunden cikar: hat donarsa nabiz da durur.
                 if tick_due(self._last_tick, now, getattr(args, "tick_sec", 1.0)):
                     self.publisher.tick(now)
@@ -399,7 +402,7 @@ class CameraPipeline:
         if self.evidence_writer is not None:
             # I/O yok -- epizot takibi hafif, ana dongude guvenle cagrilir.
             self.evidence_writer.on_frame(self.camera_id, frame.idx, ts, frame.ts,
-                                          tracks, candidates)
+                                          tracks, events)
         if self.stream_server is not None:
             self._publish_ws(frame, image, tracks, candidates)
 

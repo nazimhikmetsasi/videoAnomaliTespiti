@@ -1,5 +1,7 @@
 """Asama 14B: acik veri etiketlerinin cevrimi (eval/open_data.py)."""
 
+import numpy as np
+
 from eval.open_data import behave, caviar, dwells, gmdcsa_light, merge
 
 
@@ -51,3 +53,43 @@ def test_gmdcsa_isik(tmp_path):
                  "02.mp4,02,Day (Lights Off),x,b\n03.mp4,06,Night,x,c\n04.mp4,06 sec,a. b\n",
                  encoding="utf-8")
     assert gmdcsa_light(f) == {"01": "light", "02": "dark", "03": "dark"}
+
+
+# ------------------------------------------------------------- egitim kumesi
+def _iz(boylar, en=40.0, fps=25.0) -> dict:
+    n = len(boylar)
+    bbox = np.array([[0.0, 0.0, en, h] for h in boylar], np.float32)
+    return {"fps": np.float64(fps), "n_frames": np.int64(n), "frame": np.arange(n, dtype=np.int32),
+            "track": np.ones(n, np.int32), "bbox": bbox, "kp": np.ones((n, 17, 3), np.float32),
+            "has_pose": np.ones(n, bool), "event_frames": np.zeros(0, np.int32)}
+
+
+def test_dusme_ani_izden_bulunur_yuruyus_normal_olur() -> None:
+    from eval.open_train import split_fall
+    fall, walk = split_fall(_iz([100.0] * 100 + [60.0] * 50))     # 4. sn'de alcaliyor
+    assert fall["event_frames"].min() == 100 and len(fall["frame"]) == 150
+    assert walk["frame"].max() < 100 - 12 and not walk["event_frames"].size
+    # Hic alcalmayan kisi FALL vermez, tamami yuruyustur
+    fall, walk = split_fall(_iz([100.0, 97.0] * 60))
+    assert len(fall["frame"]) == 0 and len(walk["frame"]) == 120
+
+
+def test_koridor_bolmesi_ayni_sahnenin_iki_kamerasini_ayirmaz() -> None:
+    from eval.open_train import corridor_train
+    stems = [s + k for s in ("A1", "A2", "B1", "B2") for k in ("cor", "front")]
+    assert corridor_train(stems) == {"A1cor", "A1front", "B1cor", "B1front"}
+
+
+def test_dogrulama_klibinin_yuruyusu_egitime_sizmaz(tmp_path) -> None:
+    from eval.open_train import build
+    from models.tcn import CLASSES
+    for c in CLASSES:
+        (tmp_path / "t" / c).mkdir(parents=True)
+    (tmp_path / "ham").mkdir()
+    for i in range(6):
+        np.savez(tmp_path / "t" / "FALL" / f"casia_{i}.npz", **_iz([100.0] * 100 + [60.0] * 50))
+    np.savez(tmp_path / "ham" / "zz_gmdcsa_s1_adl_01.npz", **_iz([100.0] * 80))
+    build(tmp_path / "t", tmp_path / "ham", tmp_path / "b2")
+    normal = {p.stem for p in (tmp_path / "b2" / "NORMAL").glob("*.npz")}
+    assert normal == {"zz_gmdcsa_s1_adl_01", *(f"zz_yuruyus_casia_{i}" for i in (1, 2, 3, 4))}
+    assert len(list((tmp_path / "b2" / "FALL").glob("*.npz"))) == 6

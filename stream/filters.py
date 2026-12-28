@@ -22,6 +22,10 @@ MIN_SEC_DEFAULT_MAP: dict[str, float] = {
     "WRONG_DIRECTION": 1.0,
 }
 
+# vision/publish.py EventLimiter suren olayin adaylarini bu sureden sonra keser.
+# Daha uzun min_sec hicbir olayda saglanamazdi; esik bununla sinirlanir.
+MAX_EVENT_SEC = 3.0
+
 # Ic tipler (_TICK, _EOS) Spark'a su isaretini ilerletmek icin gider, olay olmaz.
 INTERNAL_PREFIX = "_"
 
@@ -33,5 +37,5 @@ def session_passes(hits: int, duration_sec: float, anomaly_type: str,
     if anomaly_type.startswith(INTERNAL_PREFIX):
         return False
     table = MIN_SEC_DEFAULT_MAP if min_sec is None else min_sec
-    threshold = table.get(anomaly_type, min_sec_default)
+    threshold = min(table.get(anomaly_type, min_sec_default), MAX_EVENT_SEC)
     return hits >= min_hits and duration_sec >= threshold

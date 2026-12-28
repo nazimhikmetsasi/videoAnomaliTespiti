@@ -116,6 +116,18 @@ MIGRATIONS: list[tuple[str, str]] = [
         "ALTER TABLE cameras ADD COLUMN IF NOT EXISTS ground_calib JSONB",
     ),
     (
+        # Asama 14B: 1.20 yuruyuste RUN uretiyordu (vision/rules/engine.py).
+        # Her acilista kosar: 1.20 artik elle de secilemez (panelde alani yok).
+        # updated_at ilerlemezse calisan hat yeni esigi okumaz.
+        "detection_settings.run_gait_speed 1.20 -> 1.50",
+        "UPDATE detection_settings SET run_gait_speed = 1.50, updated_at = now() "
+        "WHERE run_gait_speed = 1.20",
+    ),
+    (
+        "detection_settings.run_gait_speed varsayilan",
+        "ALTER TABLE detection_settings ALTER COLUMN run_gait_speed SET DEFAULT 1.50",
+    ),
+    (
         "face_embeddings idx",
         "CREATE INDEX IF NOT EXISTS idx_face_embeddings_person ON face_embeddings (person_id)",
     ),

@@ -4,11 +4,10 @@ Iz penceresi (RETAIN_SEC, 2 sn) loiter_sec'i (varsayilan 30 sn) tutamaz;
 bu yuzden kural kendi girisini (enter_ts) ve cipasini (anchor) kendi
 durumunda saklar. Iz kaybolunca (STALE_SEC) durum duser.
 
-Esik asilinca BURST_SEC'lik bir aday DIZISI uretilir, sonra RETRIGGER_SEC
-susulur. Iki uc da calismaz: 10 sn'de bir tek aday 3 sn'lik Spark
-oturumunda hep hits=1 kalip eleniyordu (hic LOITERING olayi olusmadi,
-2026-12-28'de acik veriyle goruldu); kesintisiz adayda ise oturum ancak
-kisi gidince kapanir, alarm gec gelir.
+Esik asildiktan sonra her karede aday uretilir; olay basina kesme ve
+yineleme yayin tarafindadir (vision/publish.py EventLimiter). Once 10 sn'de
+bir tek aday uretiliyordu: 3 sn'lik Spark oturumunda hep hits=1 kalip
+eleniyordu, hic LOITERING olayi olusmadi (2026-12-28, acik veri).
 
 Iki mod, bolge tanimli olup olmamasina gore SABIT secilir (kare kare
 degil): bolge varsa ayagin bolgede kalisi, yoksa merkezin kendi
@@ -36,15 +35,8 @@ from typing import Callable, Sequence
 
 import numpy as np
 
-from stream.filters import MIN_SEC_DEFAULT_MAP
 from vision.rules.engine import Candidate, Thresholds, Zone
 from vision.stages.features import EPS, STALE_SEC, FrameFeatures, TrackWindow
-
-# Suzgecin LOITERING sure sartinin kendisi. Panelden spark_min_sec bunun
-# ustune cikarilirsa dizi yine elenir.
-BURST_SEC = MIN_SEC_DEFAULT_MAP["LOITERING"]
-SESSION_GAP_SEC = 3.0   # spark_window_sec varsayilani; dizi bundan uzun kesilirse oturum bolunur
-RETRIGGER_SEC = 60.0    # her dizi ayri olay ve ayri bildirimdir
 
 
 @dataclass
@@ -52,9 +44,6 @@ class _State:
     enter_ts: float
     anchor: np.ndarray
     last_seen_ts: float
-    burst_ts: float | None = None         # suren dizinin ilk adayi
-    last_trigger_ts: float | None = None
-    quiet_until_ts: float | None = None
     # Bolge disina / cipadan uzaga ilk cikilan an; None = su an yerinde.
     away_since_ts: float | None = None
 
@@ -104,15 +93,6 @@ class LoiterRule:
         dwell = last.ts - st.enter_ts
         if dwell < th.loiter_sec:
             return None
-        if st.quiet_until_ts is not None and last.ts < st.quiet_until_ts:
-            return None
-
-        if st.burst_ts is None or last.ts - st.last_trigger_ts >= SESSION_GAP_SEC:
-            st.burst_ts = last.ts
-        st.last_trigger_ts = last.ts
-        if last.ts - st.burst_ts >= BURST_SEC:
-            st.quiet_until_ts = last.ts + RETRIGGER_SEC
-            st.burst_ts = None
         return Candidate(
             anomaly_type="LOITERING",
             track_ids=[window.track_id],

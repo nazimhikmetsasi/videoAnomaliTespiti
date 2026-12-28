@@ -50,9 +50,9 @@ from pathlib import Path as _Path
 
 _sys.path.insert(0, str(_Path(__file__).resolve().parent))
 try:
-    from stream.filters import MIN_SEC_DEFAULT_MAP
+    from stream.filters import MAX_EVENT_SEC, MIN_SEC_DEFAULT_MAP
 except ModuleNotFoundError:
-    from filters import MIN_SEC_DEFAULT_MAP
+    from filters import MAX_EVENT_SEC, MIN_SEC_DEFAULT_MAP
 
 BOOTSTRAP = os.getenv("KAFKA_BOOTSTRAP", "kafka:29092")
 GAP_SEC = int(os.getenv("SPARK_GAP_SEC", "3"))
@@ -193,7 +193,7 @@ def build_min_sec_map():
     """Python sozlugunden Spark create_map ifadesi kurar (SS5.3)."""
     items: list = []
     for k, v in MIN_SEC.items():
-        items += [lit(k), lit(float(v))]
+        items += [lit(k), lit(min(float(v), MAX_EVENT_SEC))]
     return create_map(*items)
 
 

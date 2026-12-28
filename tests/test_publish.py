@@ -15,10 +15,13 @@ import json
 import sys
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from stream.filters import MIN_SEC_DEFAULT_MAP, session_passes  # noqa: E402
-from vision.publish import CandidatePublisher, candidate_to_dict, tick_due  # noqa: E402
+from vision.publish import (  # noqa: E402
+    CandidatePublisher, EventLimiter, candidate_to_dict, tick_due)
 from vision.rules.engine import Candidate  # noqa: E402
 
 DEFAULT_MIN_HITS = 2
@@ -68,6 +71,52 @@ def test_tick_policy_counts() -> None:
         return n
     assert run(1.0) == 3
     assert run(0.0) == 0
+
+
+def _events(stamps, **kw) -> list[float]:
+    """Kesintisiz aday akisi -> sinirlayici -> Spark suzgeci; oturum baslangiclari."""
+    from eval.tcn_eval import session_filter
+    limiter = EventLimiter()
+    sent = [c for ts in stamps for c in limiter([_cand([1], ts=ts, **kw)])]
+    ts = [c.ts for c in session_filter(sent)]
+    return [t for i, t in enumerate(ts) if i == 0 or t - ts[i - 1] >= 3.0]
+
+
+def test_limiter_olay_surerken_kapanir_ve_dakikada_bir_yinelenir() -> None:
+    """Spark oturumu ancak sessizlikte yayinlar: bolgede 2 dk duran kisinin
+    alarmi kisi cikinca geliyordu."""
+    for fps in (25, 5):
+        limiter = EventLimiter()
+        sent = [c.ts for i in range(125 * fps) for c in limiter([_cand([1], ts=i / fps)])]
+        first = [t for t in sent if t < 60]
+        assert first[0] == 0 and 3.0 <= first[-1] < 3.3
+        assert _events(i / fps for i in range(125 * fps)) == pytest.approx([0, 60, 120], abs=0.3)
+
+
+def test_limiter_kisa_olaya_ve_yeniden_girise_dokunmaz() -> None:
+    kisa = [i / 25 for i in range(50)]                         # 2 sn
+    limiter = EventLimiter()
+    assert [c.ts for ts in kisa for c in limiter([_cand([1], ts=ts)])] == kisa
+    # 20 sn durdu, 4 sn cikti, geri girdi: ikinci giris 60 sn beklemeden ayri olay
+    assert _events([i / 25 for i in range(500)] + [24 + i / 25 for i in range(100)]) == [0, 24]
+
+
+def test_limiter_aralikli_baslangic_olayi_yutmaz() -> None:
+    """Ilk adaylardan sonra 2,8 sn bosluk: gonderilen dizi yine 3 sn'yi bulmali."""
+    assert _events([0, 0.1] + [2.9 + i / 25 for i in range(500)]) == [0]
+
+
+def test_limiter_iz_ve_tipleri_ayri_tutar() -> None:
+    limiter = EventLimiter()
+    for i in range(250):
+        limiter([_cand([1], ts=i / 25)])
+    assert limiter([_cand([1], ts=10.0)]) == []
+    assert len(limiter([_cand([2], ts=10.0)])) == 1
+
+
+def test_panelden_uzun_min_sec_olayi_sonsuza_dek_elemez() -> None:
+    from stream.filters import MAX_EVENT_SEC, session_passes
+    assert session_passes(10, MAX_EVENT_SEC, "FIGHT", 2, {"FIGHT": 8.0})
 
 
 def test_candidate_publisher_unreachable_broker_does_not_raise() -> None:
