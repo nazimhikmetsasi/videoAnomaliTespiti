@@ -107,8 +107,11 @@ def caviar(xml: Path) -> tuple[str, list[dict]]:
     return root.get("name"), _events(spans)
 
 
-def behave(markup: str, first: int, frames: int) -> list[dict]:
-    """markup.txt satirlari -> [first, first + frames) icindeki olaylar."""
+def behave(markup: str, first: int, frames: int) -> list[dict] | None:
+    """markup.txt satirlari -> [first, first + frames) icindeki olaylar.
+    Klipte hic satir yoksa None: "olay yok" degil, "etiket yok"."""
+    if not any(first <= int(m[1]) < first + frames for m in _BEHAVE_ROW.finditer(markup)):
+        return None
     spans: dict[str, list] = defaultdict(list)
     for m in _BEHAVE_ROW.finditer(markup):
         a, b, kind = int(m[1]), int(m[2]), BEHAVE_TYPES.get(m[3])
@@ -167,6 +170,10 @@ def main(argv: list[str] | None = None) -> int:
     for clip in sorted((root / "behave").glob("*.avi")):
         first, last = map(int, clip.stem.split("-"))
         events = behave(markup, first, last - first + 1)
+        if events is None:
+            (root / "etiket" / "behave" / f"{clip.stem}.json").unlink(missing_ok=True)
+            print(f"  UYARI: {clip.name}: etiket yok, puanlanmaz")
+            continue
         write(root / "etiket" / "behave", clip.stem, clip, events,
               score_types=["FALL", "FIGHT", "RUN"])
         tally("behave", events)

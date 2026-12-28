@@ -26,6 +26,8 @@ def test_behave_gruplari_birlestirir_ve_klibe_kaydirir():
     assert behave(m, 1000, 1000) == [
         {"type": "FIGHT", "start_sec": 4.0, "end_sec": 9.0},
         {"type": "RUN", "start_sec": 12.0, "end_sec": 14.0}]
+    assert behave(m, 5000, 1000) is None        # etiketsiz klip, olaysiz klip degildir
+    assert behave("[3] ;1000 ;1500 ;InGroup\n", 1000, 1000) == []
 
 
 def test_caviar_kosu_ve_oyalanma(tmp_path):

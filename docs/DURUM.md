@@ -13,7 +13,9 @@ başlanacak aşamanın plan dosyası. Aşama 0–12.6'nın ölçümleri ve bulgu
 
 **Aşama 14B başladı — çekim yerine açık veri** (2026-12-28). Kullanıcı
 çekim yapamıyor; bekleyen ölçümler CAVIAR, BEHAVE, GMDCSA-24 ve ChokePoint
-ile yapılıyor. Etiketler çevrildi, B0 ölçümü sürüyor. Ayrıntı: "Aşama 14B".
+ile yapılıyor. B0 ölçüldü: düşme 0,73 (karanlıkta 0,56);
+kalabalık sahnede yanlış alarm çok yüksek; LOITERING canlıda hiç olaya
+dönüşemiyor (hata). Ayrıntı: "Aşama 14B".
 
 **Aşama 17 tamamlandı — derinlik koşusu veri bekliyor** (2026-12-01).
 - **Hareketli kamera koruması:** referans görünüme kişi maskeli benzerlik.
@@ -1797,9 +1799,39 @@ BEHAVE yalnız test.
 - CAVIAR lobi kamerası neredeyse tepeden bakıyor; gövde eğimine dayanan
   FALL kuralı orada anlamlı değil.
 
-**Durum:** B0 (bugünkü sistem, TCN açık) üç kümede koşuyor; çıktı
-`logs/open_behave_b0.json`, `logs/open_koridor_b0.json`,
-`logs/open_gmdcsa_b0.json` (git dışı). Sonuç henüz yok.
+### B0 — bugünkü sistem (2026-12-28)
+
+TCN açık, CLAHE açık, değişiklik yok. Çıktı `logs/open_gmdcsa_b0.json`,
+`logs/open_koridor_b0.json`, `logs/open_behave_b0.json` (git dışı).
+
+**Düşme (GMDCSA-24, klip düzeyi):**
+
+| | yakalanan düşme | yanlış alarm veren günlük klip |
+|---|---|---|
+| hepsi | 58 / 79 (0,73) | 28 / 81 (0,35) |
+| aydınlık | 37 / 45 (0,82) | 14 / 35 (0,40) |
+| karanlık | 9 / 16 (0,56) | 11 / 30 (0,37) |
+
+34 klipte ışık bilgisi yok. 12 günlük klipte RUN adayı çıktı.
+
+**Oyalanma (CAVIAR koridor, 17 olay):** kural 4 / 17; Spark süzgecinden
+sonra **0 / 17**.
+- **Hata — LOITERING canlıda olaya dönüşemez.** Kural iz başına 10 sn'de
+  bir aday üretir (`RETRIGGER_SEC`); Spark oturum boşluğu 3 sn, en az 2
+  aday ve 2 sn ister. Her oturum tek adayla kapanır ve elenir. Elde
+  olumlu örnek olmadığı için bugüne kadar görülmedi.
+- Kuralın kaçırdığı 13 olayın nedeni (iz kopması?) incelenmedi.
+
+**Kavga ve koşu (BEHAVE, etiketli 6 klip, 35,4 dk):** FIGHT 6 / 6, RUN
+5 / 5 yakalandı. Bu duyarlılık olduğu gibi alınmamalı: yanlış FIGHT adayı
+sürenin ~%24'ünde (514 sn) var, bir kısmı rastlantıyla örtüşür. Yanlış RUN
+316 sn, yanlış FALL 221 sn. İki klip (24300, 67210) etiketsiz, puan dışı;
+ötekilerde etiket karelerin %6–97'sini kapsıyor.
+
+**Yanlış alarm — asıl sorun.** CAVIAR koridor sıradan alışveriş merkezi
+görüntüsü (48,3 dk); süzgeçten önce 3 sn arayla ayrılan yanlış aday kümesi:
+FALL 64, FIGHT 62, RUN 68. FIGHT adaylarının tamamı, FALL'ın %94'ü TCN'den;
+RUN'ın çoğu kuraldan. Süzgeç bunların çoğunu elemiyor.
 
 Worktree'de koşarken `models/tcn.pt` ve `models/tcn_meta.json` ana
 dizinden kopyalanmalı; yoksa hat sessizce yalnız kuralla koşar (yalnız bir
@@ -1811,8 +1843,12 @@ uyarı satırı basar).
 
 **Saha çekimi kalktı (2026-12-28): 14B açık veriyle yapılıyor.** Sıra:
 
-1. B0 sonuçlarını yorumla (oyalanma, kavga, koşu, düşme; karanlık ayrı).
-2. TCN ince ayarı: GMDCSA-24 1.–2. kişi; önce / sonra tablosu 3.–4. kişi,
+1. LOITERING adayı / Spark süzgeci uyuşmazlığını düzelt, koridoru yeniden
+   ölç; kaçan 13 olayın nedenine bak.
+2. Yanlış alarm: kalabalık / küçük kişide TCN neden FIGHT ve FALL diyor
+   (kişi boyu, güven dağılımı). İnce ayarın olumsuz örnekleri yalnız ev
+   içi; yetip yetmeyeceği buradan sonra belli olur.
+   TCN ince ayarı: GMDCSA-24 1.–2. kişi; önce / sonra tablosu 3.–4. kişi,
    BEHAVE, CAVIAR koridor ve eski holdout'ta.
 3. 15: ChokePoint ile yüz eşiği ve ReID dağılımı.
 4. 17: BEHAVE zemin noktalarıyla RUN önce / sonra.
