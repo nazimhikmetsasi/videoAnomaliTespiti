@@ -70,7 +70,7 @@ CREATE TABLE detection_settings (
     fall_tilt_deg    NUMERIC(5,2) NOT NULL DEFAULT 45.0,
     fall_norm_vy     NUMERIC(6,3) NOT NULL DEFAULT 1.20,
     run_norm_speed   NUMERIC(6,3) NOT NULL DEFAULT 1.80,
-    run_gait_speed   NUMERIC(6,3) NOT NULL DEFAULT 1.50,
+    run_gait_speed   NUMERIC(6,3) NOT NULL DEFAULT 1.90,
     loiter_sec       INT          NOT NULL DEFAULT 30,
     fight_proximity  NUMERIC(4,2) NOT NULL DEFAULT 1.20,
     window_frames    INT          NOT NULL DEFAULT 50,

@@ -118,6 +118,8 @@ const METRIK_ADI = {
     norm_speed_median: "Normalize Hız (medyan)",
     norm_speed_max: "Normalize Hız (tepe)",
     limb_speed_median: "Uzuv Hızı (medyan)",
+    ankle_speed_median: "Ayak Bileği Hızı (gövdeye göre)",
+    ground_speed_median: "Zemin Hızı (m/sn)",
     limb_speed_max: "Uzuv Hızı (tepe)",
     tilt_deg: "Gövde Eğimi (°)",
     norm_vy: "Dikey Hız (normalize)",

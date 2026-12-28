@@ -7,12 +7,15 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
+import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from vision.rules.engine import RuleEngine, Thresholds, Zone  # noqa: E402
+from vision.camera import CameraPipeline, settle_runs  # noqa: E402
+from vision.rules.engine import Candidate, RuleEngine, Thresholds, Zone  # noqa: E402
 from vision.stages.camera_guard import CameraGuard  # noqa: E402
 from vision.stages.features import FrameFeatures, TrackWindow  # noqa: E402
 
@@ -120,3 +123,38 @@ def test_suspend_resets_loiter_state() -> None:
     assert engine._loiter._state
     engine.zones_suspended = True
     assert not engine._loiter._state
+
+
+def _pipeline(zones) -> SimpleNamespace:
+    return SimpleNamespace(guard=CameraGuard(), guard_on=True, guard_ever=False, last_tracks=[],
+                           _zones_seen=None, rule_engine=RuleEngine(zones=zones))
+
+
+def test_koruma_disaridayken_kendini_sifirlamaz() -> None:
+    """Askiya alma bolge listesini yeniliyordu; boru hatti bunu "bolgeler
+    degisti" sayip referansi yeni gorunumden aliyordu: koruma bir kare suruyordu."""
+    p = _pipeline([_zone()])
+    ev = _scene()
+    disari = np.roll(ev, 240, axis=1)
+    durum = []
+    for k in range(200):                       # 8 sn: 3 sn ev, 5 sn disari
+        CameraPipeline._guard_step(p, ev if k < 75 else disari, k / 25)
+        durum.append(p.rule_engine.zones_suspended)
+    assert not any(durum[:75])
+    assert all(durum[125:])
+    p.rule_engine.set_zones([_zone()])         # gercek bolge degisimi yeni referans alir
+    CameraPipeline._guard_step(p, disari, 8.0)
+    assert not p.rule_engine.zones_suspended
+
+
+@pytest.mark.parametrize("disarida, beklenen", [
+    (False, ["RUN_ZONE", "FALL"]),       # sabit kamera: bolgede kosma
+    (True, ["FALL"]),                    # kamera donuyor: yuruyen de kosuyor gorunur
+])
+def test_kamera_disaridayken_kosu_uretilmez(disarida, beklenen) -> None:
+    engine = RuleEngine(zones=[_zone()])
+    engine.zones_suspended = disarida
+    adaylar = [Candidate(anomaly_type=t, track_ids=[1], score=1.0, idx=0, ts=2.0, metrics={},
+                         thresholds_used={}, decided_by="model") for t in ("RUN", "FALL")]
+    out = settle_runs(adaylar, {1: _window(1, (0.5, 0.5))}, engine, 0.0)
+    assert [c.anomaly_type for c in out] == beklenen

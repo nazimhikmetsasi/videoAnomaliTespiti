@@ -33,10 +33,10 @@ class Thresholds:
     # p99 1.44; gercek kosu (run_01) medyani 1.46 ve klip boyunca 1.45-1.66
     # bandinda kaliyor. 10 karelik pencerede ayrim yoktu (NORMAL p95 1.28) --
     # yuruyusun tek adimlik sicramasi mediana tasiyordu.
-    # 1.20 -> 1.50 (2026-12-28, 595 egitim klibi): yuruyuste yanlis RUN 84 ->
-    # 49 klip, yakalanan kosu 47 -> 46. 1.80 yanlisi 14'e indirir ama run_01'i
-    # kaciriyor.
-    run_gait_speed: float = 1.50
+    # 1.20 -> 1.50 -> 1.90 (2026-12-28): BEHAVE'de etiketsiz RUN 41 -> 19 olay,
+    # etiketli kosu 5/5; yuruyus kliplerinde yanlis 78/237 -> 15/237, kosu 71/104
+    # -> 66/104. run_01'i artik ayak bilegi yolu yakaliyor (vision/rules/run.py).
+    run_gait_speed: float = 1.90
     loiter_sec: int = 30
     fight_proximity: float = 1.20
     # DB sutunu olarak kaliyor; vision tarafi artik okumuyor, pencereler saniye
@@ -120,7 +120,9 @@ class RuleEngine:
         sifirlanir (set_zones ile ayni etki)."""
         value = bool(value)
         if value and not self._suspended:
-            self.set_zones(self.zones)
+            zones = self.zones
+            self.set_zones(zones)
+            self.zones = zones      # ayni nesne: kamera korumasi bolge degisimini kimlikten anlar
         self._suspended = value
 
     def __call__(self, windows: dict[int, TrackWindow]) -> list[Candidate]:

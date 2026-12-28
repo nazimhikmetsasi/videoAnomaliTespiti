@@ -9,6 +9,7 @@ import cv2
 import numpy as np
 
 RUN_MPS = 2.5             # kosu: >= 2,5 m/s (hizli yuruyus ~1,5-2,0)
+WALK_MPS = 2.0            # altinda kosu yok (BEHAVE: etiketli kosular >= 2,2, yanlislar <= 1,9)
 GROUND_SEC = 1.0          # hiz penceresi
 
 

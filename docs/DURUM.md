@@ -62,7 +62,7 @@ Pilot ön ölçümünde:
   ayıramadı.
 
 Doğrulama bildirime çağrı başına 1,1–2,4 sn ekliyor. **Gizlilik kararı
-(yüz bulanıklaştırma ya da ücretli katman) kullanıcı onayı bekliyor.**
+(2026-12-28): yüzler bulanık, ücretsiz katman.**
 Ayrıntı: "Aşama 14.5".
 
 **Aşama 16 tamamlandı** (2026-11-30). Tam yığında 3 kamera toplam FPS
@@ -1442,7 +1442,7 @@ Plan `docs/ASAMA14_5_PLAN.md`. Ham sonuçlar `logs/verify145.json` ve
   - bildirim durumunda `skipped` (13.x'ten beri var olan "evde modu"
     kayıtları testi düşürüyordu).
 
-### Gizlilik — varsayılan karar, kullanıcı onayı bekliyor
+### Gizlilik — kullanıcı onayladı (2026-12-28): yüzler bulanık, ücretsiz katman
 
 - Bulanıklaştırma kaynakta (görü süreci) yapılır; Gemini'ye yalnız
   mozaikli görsel gider.
@@ -2082,8 +2082,73 @@ Görülmemiş test (BEHAVE, 35 dakika, 6 kavga; gerçek karar kodu):
   saniyede 5 koşu. Pilot kliplerde kare hızı 34–44.
 - Testler, veritabanları açıkken: 713 geçti, 2 atlandı.
 
-Worktree'de koşarken `models/tcn.pt` ve `models/tcn_meta.json` ana
-dizinden kopyalanmalı; yoksa hat sessizce yalnız kuralla koşar (yalnız bir
+### B5 — kamera koruması hatası ve yanlış koşu alarmı (2026-12-28)
+
+**Kamera koruması gerçek programda çalışmıyordu (17'den beri).** Bölgeleri
+askıya alan kod bölge listesini yeniliyor, boru hattı bunu "bölgeler
+değişti" sayıp referansı yeni görünümden alıyordu. Koruma her seferinde
+bir kare sürüyordu: `zone_01`'de 27 sn yerine 8 tek kare. 17'deki ölçüm
+bunu göremedi, çünkü `eval/geometry_eval.py` boru hattını değil kendi
+döngüsünü koşuyor; o tablo korumanın kendisi için doğru. Düzeltildi
+(`vision/rules/engine.py`), boru hattı adımını koşan test eklendi. Şimdi
+25,0–52,5 sn kesintisiz "dışarıda".
+
+**Kamera dönerken RUN üretilmiyor** (kullanıcı kararı; `settle_runs`,
+`vision/camera.py`). `zone_01`'de 34–41 sn arasındaki 21 yanlış aday
+kalktı. Bedeli: kamera başka yöne bakarken gerçek koşu da bildirilmez.
+Yalnız "Hareketli kamera" anahtarı açık kameralarda geçerli.
+
+**Yanlış koşunun nedeni.** 41 olayın 38'inde kanıt adım hızıydı. Bu
+ölçü bileğin görüntüdeki hızı; gövdenin kendi ilerlemesini de içeriyor,
+yandan hızlı yürüyen eşiği aşıyordu. Üç değişiklik:
+
+- `run_gait_speed` 1,50 → **1,90** (var olan veritabanı API açılışında
+  güncellenir).
+- Kamera koşanı takip ederse gövde görüntüde durur ve adım 1,90'a varmaz
+  (`run_01` 1,66). Bunu ayak bileğinin **gövdeye göre** hızı yakalar
+  (≥ 1,5; `run_01` 2,00, takip edilen yürüyen `zone_01` 0,94).
+- Zemin kalibrasyonu varsa 2,0 m/sn altında RUN yok; kural ve model için.
+
+Eşik seçimi, yalnız kural, klip düzeyi (UCF-ARG + CASIA):
+
+| | koşu klibi | yürüyüş vb. klibinde yanlış |
+|---|---|---|
+| 1,50 | 71 / 104 | 78 / 237 |
+| **1,90** | 66 / 104 | **15 / 237** |
+
+BEHAVE, 35 dakika, 5 etiketli koşu; gerçek karar kodu, Spark süzgecinden
+sonra:
+
+| | yakalanan | etiketsiz RUN olayı | bunun 2 m/sn altı |
+|---|---|---|---|
+| önce | 5 / 5 | 41 (105 sn) | 33 |
+| sonra | 5 / 5 | 19 (42 sn) | 13 |
+| sonra + zemin kalibrasyonu | 5 / 5 | **9 (20 sn)** | **0** |
+| sonra, 5 kare/sn | 5 / 5 | 15 (32 sn) | 8 |
+| sonra + zemin, 5 kare/sn | 5 / 5 | 8 (18 sn) | 0 |
+
+- **Kalan 9 olay yanlış alarm değil:** hepsi 2,9–5,0 m/sn. Görüntüden
+  bakıldı, koşan kişiler; veri kümesi bu anları etiketlememiş. 2,0–2,5
+  m/sn arasında hiç olay yok. Etiketler ölçümde değiştirilmedi.
+- Hız, BEHAVE sayfasındaki 8 zemin noktasından (ortalama hata ~0,35 m).
+  Kalibrasyon bunların 4'ünü (B, C, D, F) kullanıyor; yani hakem ile ölçü
+  aynı kaynaktan, bağımsız olan yalnız gözle bakış.
+- 1,90 BEHAVE sonucu bilinerek seçildi; klip tablosu aynı yönü gösteriyor
+  ama BEHAVE bu karar için kör değil.
+- Koridorda yanlış RUN 7 → 4 olay.
+- Modelin tek başına ürettiği RUN'a dokunulmadı (kalibrasyonsuz 6 olay):
+  uzuv şartını 0,4 → 0,8 yapmak 3'ünü siliyor ama düşük kare hızında koşu
+  kliplerinin %16'sını da eliyor.
+
+**Canlı deneme (Kafka + Spark, veritabanı).** BEHAVE'den 30 sn'lik kesit
+(koşu 10,2–13,0 sn, kavga 13,0–22,5 sn): RUN olayı 20,6. sn'de, iki FIGHT
+olayı 25,8 ve 26,7. sn'de geldi (B4'ün çift modeli açık). Panelde deneme
+olayları 3293–3295; Telegram'a gitmedi (3 skipped).
+
+Testler, veritabanları açıkken: 718 geçti, 2 atlandı.
+
+Worktree'de koşarken `models/tcn.pt`, `models/tcn_meta.json` ve
+`models/pair.pt` ana dizinden kopyalanmalı; yoksa hat sessizce yalnız kuralla koşar (yalnız bir
 uyarı satırı basar).
 
 ---
@@ -2092,10 +2157,9 @@ uyarı satırı basar).
 
 **Saha çekimi kalktı (2026-12-28): 14B açık veriyle yapılıyor.** Sıra:
 
-1. BEHAVE'de yanlış RUN (35 dakikada 41 olay): şimdi en çok yanlış alarm
-   veren tip. 17'deki zemin hızı (BEHAVE zemin noktaları) ile birlikte.
-2. 15: ChokePoint ile yüz eşiği ve ReID dağılımı.
-3. 14.5: bu kliplerin olaylarında iptal / kaçırma.
+1. 15: ChokePoint ile yüz eşiği ve ReID dağılımı.
+2. 14.5: bu kliplerin olaylarında iptal / kaçırma.
+3. Yeni panel ekranlarını tarayıcıda denemek.
 4. 18 (24 saatlik koşu), 19 (tez; "saha" değil "açık veri kümeleri").
 
 Ayrıntı: "Aşama 14B". Aşağıdaki çekim adımları geçersiz, geçmiş için
@@ -2128,11 +2192,11 @@ Commit sonrası ana dizinde:
     oluşturan `kafka-init`'i koşmaz; Spark çöker (2026-12-01'de yaşandı).
   - Göçler API açılışında uygulanır; yerel veritabanında zaten uygulandı.
 
-**Kullanıcının kararları:**
-- 14.5'in gizlilik varsayılanı (yüz bulanıklaştırma, ücretsiz katman) uygun
-  mu, yoksa ücretli katman mı.
-- Yüz tanıma için gönüllü kaydı ve rıza metni (KVKK). Panel rıza kutusu
-  olmadan kaydetmiyor; metnin hukuki yeterliliği ayrıca bakılmalı.
+**Kullanıcının kararları (2026-12-28):**
+- 14.5: ücretsiz Gemini katmanı, yüzler bulanık. Böyle kalıyor.
+- Yüz tanıma yalnız tez için, yerelde; yayına çıkmayacak. Yayına çıkarsa
+  rıza metni hukuki olarak yeniden bakılmalı.
+- Kamera dönerken koşu alarmı kapalı (B5).
 
 **Aşama 14B — kullanıcının çekim oturumu (en sona alındı).** Sahne listesi:
 `python -m scripts.record_session --list` (ana dizinde, `venv`).
@@ -2311,6 +2375,10 @@ Panel `http://localhost:8000`, kullanıcı `admin`, şifre `.env`'deki
 | 2026-12-01 | Koruma yalnız "hareketli kamera" işaretlilerde | Sabit kamerada kazancı yok; gece/gündüz geçişinde bölge alarmlarını susturma riski var |
 | 2026-12-01 | Koruma 1 sn kararlılık şartı kısaltılmadı | `zone_01`'de hareketin ilk 1,5 sn'sinde 37 bölge adayı kalıyor; eşik klibe uydurulmaz |
 | 2026-12-28 | Saha çekimi yerine açık veri kümeleri | Kullanıcının çekim olanağı yok; kümeler eğitimde kullanılmadı, daha çok kişi ve sahne var. Bedeli: gerçek kamera ve 25 sn yerde kalma ölçülmüyor |
+| 2026-12-28 | `run_gait_speed` 1,50 → 1,90; kamera takibi için ayrı ayak bileği yolu | Adım hızı gövdenin ilerlemesini de içeriyor. BEHAVE etiketsiz RUN 41 → 19 olay, 5 / 5 koşu. Bedeli: klip kümesinde koşu 71 → 66 / 104 |
+| 2026-12-28 | Zemin kalibrasyonu varsa 2,0 m/sn altında RUN yok | Yalnız ek yol olarak yanlışı azaltmıyordu; eleyici olunca 19 → 9, kalanların hepsi ≥ 2,9 m/sn. Bedeli: yanlış girilen kalibrasyon koşuyu susturur |
+| 2026-12-28 | Kamera "dışarıda" iken RUN yok | Kullanıcı kararı; takip edilen yürüyen koşuyor görünüyordu. Bedeli: o sırada gerçek koşu da bildirilmez |
+| 2026-12-28 | Gemini ücretsiz katmanda, yüzler bulanık; yüz tanıma yalnız yerelde | Kullanıcı kararı; sistem yayına çıkmayacak, yalnız tez |
 | 2026-12-28 | FIGHT kararı TCN'den çift modeline geçti (`models/pair.py`) | TCN karşıdaki kişiyi görmüyor; veri eklemek düzeltmedi. BEHAVE yanlış 46 → 16 olay, 6 / 6 kavga. Bedeli: ikinci bir ağırlık dosyası, UT'de yakın temasta daha çok yanlış |
 | 2026-12-28 | Modelin FIGHT'ı için uzuv hızı 0,4 → 0,8; güven eşiği 0,60 kaldı | Güven 0,95 görülmemiş kümede kavgayı 26 → 8 düşürüyor, uzuv hızı 26'da tutuyor. BEHAVE yanlış 202 → 116 sn, 6 / 6 kavga |
 | 2026-12-28 | Alarm kesme tek yerde (`EventLimiter`), kural başına değil | Geç alarm kesintisiz aday üreten her kuralda vardı. Bedeli: uzun olayın kayıtlı süresi alt sınır, dakikada bir yeni olay |
@@ -2361,10 +2429,6 @@ Her maddenin yanında kapatılacağı aşama (`docs/YOL_HARITASI.md`).
 - **17 derinlik yönündeki koşu** (→ 14B, veri bekliyor): işaretli zemin +
   `kosu_derinlik`; RUN duyarlılığı önce / sonra (`docs/ASAMA14_PLAN.md`
   §1.2 ek istekler)
-- **Kamera hareketinin RUN'ı şişirmesi** (→ 18 öncesi karar): `zone_01`'de
-  PTZ kişiyi takip ederken 13 RUN adayı (34,8–37,2 sn, kişi yürüyor).
-  Koruma "dışarıda" iken RUN'ın görüntü hızı yolunu kapatmak bir seçenek;
-  ölçülmeden yapılmadı
 - **15 gönüllü kaydı ve gerçek mesafe taraması** (→ 14B, veri bekliyor):
   yüz px → doğru eşleşme, yabancıyı bilinen sayma oranı, eşik; ReID
   dağılımı gerçek kamerada

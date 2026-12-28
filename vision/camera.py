@@ -366,10 +366,7 @@ class CameraPipeline:
             # sahne saati kullanilirsa yavas akan kamera geri kalir. Kare basina
             # BIR kez okunur; nabiz da ayni degeri kullanir.
             now = self.clock()
-            # Hakemden sonra: model RUN'i da kapsansin (plan SS3.3).
-            if not self.rule_engine.zones_suspended:
-                candidates = upgrade_run_in_zone(candidates, windows,
-                                                 self.rule_engine.zones, now)
+            candidates = settle_runs(candidates, windows, self.rule_engine, now)
             for cand in candidates:
                 cand.event_time = now
             events = self.event_limiter(candidates)
@@ -501,6 +498,16 @@ def load_zones(path: str, clip_stem: str) -> list[Zone]:
                 if entry.get("direction_vector") else None,
         ))
     return zones
+
+
+def settle_runs(candidates, windows, engine, now: float):
+    """Hakemden sonra RUN'in son hali (model RUN'i da kapsansin, plan SS3.3).
+    Kamera bolgelerin cizildigi gorunumde degilken RUN uretilmez: goruntudeki
+    yer degistirme ve uzuv hizi kameranin kendi hareketiyle sisiyor, takip
+    edilen yuruyen kisi kosuyor gorunuyordu."""
+    if engine.zones_suspended:
+        return [c for c in candidates if c.anomaly_type != "RUN"]
+    return upgrade_run_in_zone(candidates, windows, engine.zones, now)
 
 
 def _pair_classifier():

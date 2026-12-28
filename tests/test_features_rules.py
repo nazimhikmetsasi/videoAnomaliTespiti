@@ -204,10 +204,10 @@ def test_run_rule() -> None:
     # SS10.3: kamera oznesi takip ederken norm_speed dusuk kalir, ama adim
     # ritmi (limb_speed medyani) esigi asarsa yine tetiklemeli. Adim kaniti
     # GAIT_SEC (50 kare) ister; kisa pencere tetiklememelidir.
-    gait_short = [_feat(i, speed=0.3, limb=1.6) for i in range(GAIT_N - 1)]
+    gait_short = [_feat(i, speed=0.3, limb=2.0) for i in range(GAIT_N - 1)]
     assert RunRule().check(_window(5, gait_short), th) is None
 
-    gait_only = [_feat(i, speed=0.3, limb=1.6) for i in range(GAIT_N)]
+    gait_only = [_feat(i, speed=0.3, limb=2.0) for i in range(GAIT_N)]
     cand_gait = RunRule().check(_window(6, gait_only), th)
     assert cand_gait is not None and cand_gait.anomaly_type == "RUN"
 

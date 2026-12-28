@@ -26,6 +26,7 @@ LIMB_SEC = 0.12         # limb_speed'in baktigi geri aralik; 25 FPS'te 3 kare
 RETAIN_SEC = 2.0        # pencerede tutulan sure; GAIT_SEC (1.96) ve TCN penceresinden buyuk olmali
 WINDOW_MAXLEN = 250     # yalniz bellek tavani (50 FPS x 2 sn = 100'un uzerinde pay)
 LIMB_KEYPOINTS = (KP["l_wri"], KP["r_wri"], KP["l_ank"], KP["r_ank"])
+ANKLES = LIMB_KEYPOINTS[2:]
 
 def _avg_point(kp: np.ndarray, idxs: tuple[int, ...], conf_th: float) -> np.ndarray | None:
     """Guveni yeterli noktalarin ortalamasi; hicbiri yoksa None."""
@@ -59,6 +60,7 @@ class FrameFeatures:
     bbox: np.ndarray | None = None        # xyxy, letterbox kare uzayinda
     keypoints: np.ndarray | None = None   # (17, 3) duzlestirilmis; poz yoksa None
     ground_speed: float | None = None     # m/s; zemin kalibrasyonu yoksa / pencere dolmadiysa None
+    ankle_speed: float = 0.0              # en hizli ayak bilegi, govdenin kendi yer degistirmesi cikarilmis
 
 class TrackWindow:
     """Tek izin son `retain_sec` saniyelik karesi."""
@@ -147,14 +149,14 @@ class FeatureEngine:
         foot_px = mid_ank if mid_ank is not None else np.array([(x1 + x2) / 2, y2])
         foot = np.array([foot_px[0] / w, foot_px[1] / h])
         norm_speed, norm_vy = self._velocity(window, centroid, height, ts)
+        limb, ankle = self._limb_speed(track.track_id, kp, centroid, height, ts)
         spine = self._spine_angle(kp)
         # SS10.1: kameraya dogru dusende kalca->omuz dikeyde kalir, spine bunu
         # goremez (fall_01 tepe 20.2 derece, esik 45); box_tilt her zaman var.
         body_tilt = box_tilt if spine < 0.0 else max(box_tilt, spine)
         return FrameFeatures(idx, ts, True, height, centroid, foot, aspect, norm_speed, norm_vy,
                               body_tilt, spine, self._knee_angle(kp),
-                              self._limb_speed(track.track_id, kp, height, ts),
-                              track.bbox, kp)
+                              limb, track.bbox, kp, ankle_speed=ankle)
 
     def _velocity(self, window: TrackWindow, centroid: np.ndarray, height: float,
                   ts: float) -> tuple[float, float]:
@@ -204,21 +206,27 @@ class FeatureEngine:
             angles.append(_angle_deg(kp[hip, :2] - kp[knee, :2], kp[ank, :2] - kp[knee, :2]))
         return min(angles) if angles else 180.0
 
-    def _limb_speed(self, track_id: int, kp: np.ndarray, height: float, ts: float) -> float:
+    def _limb_speed(self, track_id: int, kp: np.ndarray, centroid: np.ndarray, height: float,
+                    ts: float) -> tuple[float, float]:
+        """(bilek + ayak bilegi goruntu hizi, ayak bileginin govdeye gore hizi), boy/sn."""
         hist = self._kp_hist.setdefault(track_id, collections.deque())
         # Sinirin ardindaki tek kare kalir (25 FPS'te 3 kare geri); iz dogarken en eskisi.
         while len(hist) >= 2 and hist[1][0] <= ts - LIMB_SEC + EPS:
             hist.popleft()
-        speed = 0.0
+        speed = ankle = 0.0
         if hist and height > 0:
-            old_ts, old_kp = hist[0]
+            old_ts, old_kp, old_centroid = hist[0]
             dt = ts - old_ts
             if dt > 0:
                 for i in LIMB_KEYPOINTS:
                     if old_kp[i, 2] >= self.kp_conf and kp[i, 2] >= self.kp_conf:
-                        speed = max(speed, float(np.linalg.norm(kp[i, :2] - old_kp[i, :2])) / dt / height)
-        hist.append((ts, kp))
-        return speed
+                        step = kp[i, :2] - old_kp[i, :2]
+                        speed = max(speed, float(np.linalg.norm(step)) / dt / height)
+                        if i in ANKLES:
+                            own = step - (centroid - old_centroid)
+                            ankle = max(ankle, float(np.linalg.norm(own)) / dt / height)
+        hist.append((ts, kp, centroid))
+        return speed, ankle
 
     def _cleanup(self, seen, ts: float) -> None:
         seen = set(seen)

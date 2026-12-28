@@ -45,6 +45,7 @@ from models.pair import pair_features
 from models.tcn import resample
 from vision.rules.engine import Candidate, RuleEngine
 from vision.rules.fight import close_pairs, pair_proximity
+from vision.rules.run import slow_on_ground
 from vision.stages.features import EPS, TrackWindow
 
 MODEL_TYPES = ("FALL", "RUN")     # model bunlari tek izle uretebilir
@@ -83,6 +84,8 @@ def moved(window: TrackWindow, label: str) -> bool:
     """Penceredeki hareket modelin soyledigi tipe yetiyor mu?"""
     if label == "FALL":
         return max(f.norm_vy for f in window.frames) >= MODEL_MIN_FALL_VY
+    if label == "RUN" and slow_on_ground(window):
+        return False
     return float(np.percentile([f.limb_speed for f in window.frames], 90)) >= MODEL_MIN_LIMB[label]
 
 

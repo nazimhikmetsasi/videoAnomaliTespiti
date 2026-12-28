@@ -12,9 +12,10 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from vision.rules.arbiter import moved  # noqa: E402
 from vision.rules.engine import Thresholds  # noqa: E402
-from vision.rules.run import RunRule  # noqa: E402
-from vision.stages.features import FeatureEngine  # noqa: E402
+from vision.rules.run import FOLLOW_ANKLE, RunRule  # noqa: E402
+from vision.stages.features import KP, FeatureEngine  # noqa: E402
 from vision.stages.ground import GroundPlane  # noqa: E402
 from vision.stages.preprocess import FRAME_H, FRAME_W  # noqa: E402
 from vision.stages.tracker import Track  # noqa: E402
@@ -73,3 +74,41 @@ def test_without_calibration_unchanged() -> None:
     window = _walk(3.0, None)
     assert all(f.ground_speed is None for f in window.frames)
     assert RunRule().check(window, Thresholds()) is None
+
+
+def test_zemin_hizi_yuruyuste_adim_ve_model_kosusunu_eler() -> None:
+    """Goruntude hizli gorunen yuruyen: kalibrasyon yoksa RUN, varsa degil."""
+    for calib, beklenen in ((None, True), (CALIB, False)):
+        window = _walk(1.5, calib)
+        for f in window.frames:
+            f.has_pose, f.limb_speed = True, 2.5
+        assert (RunRule().check(window, Thresholds()) is not None) is beklenen
+        assert moved(window, "RUN") is beklenen
+    window = _walk(2.3, CALIB)                 # yuruyusten hizli: adim kaniti gecerli
+    for f in window.frames:
+        f.limb_speed = 2.5
+    assert RunRule().check(window, Thresholds()) is not None
+
+
+def _adim(govde: float, bacak: float, sec: float = 3.0):
+    """Govde goruntude `govde`, ayak bilekleri govdeye gore +-`bacak` boy/sn gider."""
+    fe, window, h, faz = FeatureEngine(), None, 200.0, 0.0
+    for k in range(int(sec * 25) + 1):
+        faz += bacak * h / 25 * (1 if (k // 10) % 2 else -1)
+        cx = 200 + govde * h * k / 25
+        kp = np.zeros((17, 3), dtype=np.float32)
+        kp[:, :2], kp[:, 2] = (cx, 300.0), 0.9
+        kp[KP["l_ank"], 0] += faz
+        kp[KP["r_ank"], 0] -= faz
+        window = fe([Track(1, np.array([cx - 40, 200.0, cx + 40, 400.0]), 0.9, kp)],
+                    k, k / 25, (FRAME_H, FRAME_W))[1]
+    return window
+
+
+def test_kosu_kamera_takibinde_ayak_bileginden_yurume_ilerlemeden_sayilmaz() -> None:
+    kosan, yuruyen = _adim(0.0, 1.8), _adim(0.9, 0.7)
+    cand = RunRule().check(kosan, Thresholds())          # kamera kosani takip ediyor
+    assert cand is not None and cand.metrics["ankle_speed_median"] >= FOLLOW_ANKLE
+    assert cand.metrics["limb_speed_median"] < Thresholds().run_gait_speed
+    assert np.median([f.limb_speed for f in yuruyen.frames]) > 1.5      # eski esikte RUN'di
+    assert RunRule().check(yuruyen, Thresholds()) is None
