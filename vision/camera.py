@@ -503,6 +503,18 @@ def load_zones(path: str, clip_stem: str) -> list[Zone]:
     return zones
 
 
+def _pair_classifier():
+    """Kavga cift modeli; agirligi yoksa None (kavga karari TCN'de kalir)."""
+    from models.pair import PairClassifier
+    try:
+        pair = PairClassifier()
+        print("  kavga cift modeli acik")
+        return pair
+    except (FileNotFoundError, KeyError, ValueError, RuntimeError) as exc:
+        print(f"  kavga cift modeli yok, karar TCN'de: {exc}")
+        return None
+
+
 def build_engine(args, zones: list[Zone]):
     """Kural motoru; TCN agirligi varsa HybridArbiter ile sarilir."""
     engine = RuleEngine(zones=zones)
@@ -514,7 +526,7 @@ def build_engine(args, zones: list[Zone]):
         from models.tcn import TCNClassifier
         from vision.rules.arbiter import HybridArbiter
         wrapped = HybridArbiter(engine, TCNClassifier(args.device),
-                                min_conf=args.tcn_min_conf)
+                                min_conf=args.tcn_min_conf, pair_classifier=_pair_classifier())
         print(f"  TCN hakemi acik (tcn_min_conf={args.tcn_min_conf})")
         return wrapped
     except (FileNotFoundError, OSError, KeyError, ValueError) as exc:

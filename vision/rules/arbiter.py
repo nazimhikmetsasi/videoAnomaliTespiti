@@ -9,7 +9,8 @@ Karar tablosu (docs/ASAMA9_PLAN.md SS9.4):
     model NORMAL disi + kural sessiz   -> HAREKET sarti + model    (model)
     model ve kural ayni tipte          -> tek aday, skor maksimum  (hybrid)
     ZONE_VIOLATION / LOITERING         -> her zaman kural          (rule)
-    FIGHT                              -> ayrica YAKINLIK sarti     (model)
+    FIGHT                              -> cift modeli (models/pair.py) varsa
+                                          karar onun; yoksa TCN + YAKINLIK
 
 FIGHT'in ayri tutulmasi: model TEK izi siniflandirir, kavga ikili bir
 olaydir. Bu yuzden modelin FIGHT oyu ancak iz YAKIN bir ciftin parcasiysa
@@ -27,17 +28,23 @@ ustu guvenle FALL/RUN/FIGHT diyor, yani guven esigi bunlari ayirmiyor.
 Nedenlerinden biri egitim etiketi: CASIA dusme kliplerinin yuruyus kismi
 da FALL sayilmis. Model tek basinayken penceredeki fiziksel hareket de
 istenir. Kuralin da gordugu olaya dokunulmaz.
+
+CIFT MODELI (2026-12-28): TCN karsidaki kisiyi gormedigi icin kavgayi
+tokalasmadan ayiramiyordu. `pair_classifier` verilirse TCN'in FIGHT oyu
+kullanilmaz; yakin her cift birlikte puanlanir ve aday iki izi de tasir.
 """
 
 from __future__ import annotations
 
+import itertools
 import time
 
 import numpy as np
 
+from models.pair import pair_features
 from models.tcn import resample
 from vision.rules.engine import Candidate, RuleEngine
-from vision.rules.fight import close_pairs
+from vision.rules.fight import close_pairs, pair_proximity
 from vision.stages.features import EPS, TrackWindow
 
 MODEL_TYPES = ("FALL", "RUN")     # model bunlari tek izle uretebilir
@@ -52,6 +59,7 @@ MODEL_MIN_FALL_VY = 0.4   # penceredeki en yuksek asagi hiz, boy/sn (kural esigi
 # yerine bu secildi: egitimde olmayan kumede guven 0.95 kavgayi 26'dan 8'e
 # dusuruyor, 0.8 uzuv hizi 26'da birakiyor (docs/DURUM.md B3).
 MODEL_MIN_LIMB = {"RUN": 0.4, "FIGHT": 0.8}
+PAIR_MIN_CONF = 0.8       # cift modeli esigi; egitimden cikarilan kumelerde secildi (B4)
 MODEL_EVERY_SEC = 0.2   # iki model kosusu arasi en az sure; 25 FPS'te 5 kare
 
 
@@ -82,9 +90,11 @@ class HybridArbiter:
     """`classifier=None` verilirse davranis birebir `RuleEngine`dir."""
 
     def __init__(self, engine: RuleEngine, classifier=None, *,
-                 min_conf: float = 0.60, every_sec: float = MODEL_EVERY_SEC) -> None:
+                 min_conf: float = 0.60, every_sec: float = MODEL_EVERY_SEC,
+                 pair_classifier=None) -> None:
         self.engine = engine
         self.classifier = classifier
+        self.pair_classifier = pair_classifier
         self.min_conf = min_conf
         self.every_sec = every_sec
         # Kare indeksi degil son kosunun ts'i: canlida atlanan kareler idx evresini
@@ -148,28 +158,56 @@ class HybridArbiter:
         return {track_id: (classes[int(row.argmax())], float(row.max()))
                 for track_id, row in zip(track_ids, probs)}
 
+    def _pair_scores(self, windows: dict[int, TrackWindow]) -> dict[tuple[int, int], float]:
+        """Yakin cift -> kavga olasiligi (yalniz esigi gecenler)."""
+        pairs, rows = [], []
+        for a, b in itertools.combinations(windows.values(), 2):
+            if pair_proximity(a, b) < self.thresholds.fight_proximity:
+                x = pair_features(a, b)
+                if x is not None:
+                    pairs.append((min(a.track_id, b.track_id), max(a.track_id, b.track_id)))
+                    rows.append(x)
+        if not rows:
+            return {}
+        return {pair: float(p) for pair, p in zip(pairs, self.pair_classifier(np.stack(rows)))
+                if p >= PAIR_MIN_CONF}
+
     def _merge(self, candidates: list[Candidate], verdicts: dict[int, tuple[str, float]],
                windows: dict[int, TrackWindow]) -> list[Candidate]:
         merged: list[Candidate] = []
         boosted: set[int] = set()
+        by_pair = self.pair_classifier is not None
+        fights = self._pair_scores(windows) if by_pair else {}
         for cand in candidates:
             if cand.anomaly_type in RULE_ONLY:
                 merged.append(cand)
                 continue
-            agrees = [tid for tid in cand.track_ids
-                      if verdicts.get(tid, ("", 0.0))[0] == cand.anomaly_type
-                      and verdicts[tid][1] >= self.min_conf]
-            if agrees:
-                conf = max(verdicts[tid][1] for tid in agrees)
+            if by_pair and cand.anomaly_type in PAIR_TYPES:
+                conf = fights.pop(tuple(sorted(cand.track_ids)), 0.0)
+                key, limit, agrees = "pair_conf", PAIR_MIN_CONF, []
+            else:
+                agrees = [tid for tid in cand.track_ids
+                          if verdicts.get(tid, ("", 0.0))[0] == cand.anomaly_type
+                          and verdicts[tid][1] >= self.min_conf]
+                conf = max((verdicts[tid][1] for tid in agrees), default=0.0)
+                key, limit = "tcn_conf", self.min_conf
+            if conf:
                 cand.decided_by = "hybrid"
                 cand.score = max(cand.score, conf)
-                cand.metrics = {**cand.metrics, "tcn_conf": conf}
+                cand.metrics = {**cand.metrics, key: conf}
                 cand.thresholds_used = {**cand.thresholds_used,
-                                        "tcn_min_conf": self.min_conf}
+                                        key.replace("_conf", "_min_conf"): limit}
                 boosted.update(agrees)
             merged.append(cand)
 
-        pairs = close_pairs(windows, self.thresholds) if verdicts else set()
+        for pair, conf in fights.items():
+            last = windows[pair[0]].last
+            merged.append(Candidate(
+                anomaly_type="FIGHT", track_ids=list(pair), score=conf, idx=last.idx, ts=last.ts,
+                metrics={"pair_conf": conf}, thresholds_used={"pair_min_conf": PAIR_MIN_CONF},
+                decided_by="model"))
+
+        pairs = close_pairs(windows, self.thresholds) if verdicts and not by_pair else set()
         for track_id, (label, conf) in verdicts.items():
             if conf < self.min_conf or track_id in boosted:
                 continue

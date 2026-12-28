@@ -68,12 +68,15 @@ def load_urfd_labels(path: Path) -> dict[str, set[int]]:
     return out
 
 
-def clip_tracks(path: Path, detector: PoseDetector) -> tuple[float, int, dict[int, list[tuple]]]:
-    """(fps, okunan kare, iz basina (kare indeksi, bbox, keypoints) listesi) — kare sirasinda."""
+def clip_tracks(path: Path, detector: PoseDetector, warmup_sec: float = 0.0) -> tuple[float, int, dict[int, list[tuple]]]:
+    """(fps, okunan kare, iz basina (kare indeksi, bbox, keypoints) listesi) — kare sirasinda.
+
+    warmup_sec: ilk kare bu kadar bekletilir; pencereden kisa kliplerde
+    izleyicinin kisiyi onaylama suresi klipten yenmesin."""
     preprocess, smoother = Preprocessor(), Smoother()
     tracker = Tracker(device=detector.device)
     per_track: dict[int, list[tuple]] = {}
-    fps, n_frames = 25.0, 0
+    fps, n_frames, shift = 25.0, 0, 0
     with VideoSource(str(path)) as source:
         while True:
             frame = source.read()
@@ -82,13 +85,17 @@ def clip_tracks(path: Path, detector: PoseDetector) -> tuple[float, int, dict[in
                     break
                 continue
             fps = source.fps
-            n_frames += 1
+            hold = round(warmup_sec * fps) if n_frames == 0 else 0
             image = preprocess(frame.image)
-            ts = frame.idx / source.fps
-            tracks = smoother(tracker.update(detector([image])[0], image, ts), ts)
-            for track in tracks:
-                kp = track.keypoints_smoothed if track.keypoints_smoothed is not None                     else track.keypoints
-                per_track.setdefault(track.track_id, []).append((frame.idx, track.bbox, kp))
+            detection = detector([image])[0]
+            for idx in range(frame.idx + shift, frame.idx + shift + hold + 1):
+                n_frames += 1
+                ts = idx / fps
+                for track in smoother(tracker.update(detection, image, ts), ts):
+                    kp = track.keypoints_smoothed if track.keypoints_smoothed is not None \
+                        else track.keypoints
+                    per_track.setdefault(track.track_id, []).append((idx, track.bbox, kp))
+            shift += hold
     return fps, n_frames, per_track
 
 

@@ -2024,6 +2024,64 @@ Camera Fight Dataset (300 klip, 84 MB, MIT; Aktı ve ark., 2019).
 
 - Testler, veritabanları açıkken: 700 geçti, 2 atlandı.
 
+### B4 — kavga için çift modeli (2026-12-28)
+
+**Veri eklemek yetmedi.** Surveillance Camera Fight Dataset (300 klip, 45
+kaynak video, MIT) indirildi (`D:/veri/anomali/survfight`). Bölme kaynak
+videoya göre: 102 + 105 klip eğitim, 48 + 45 klip test. TCN'e eklenince
+(3 başlangıç ortalaması) fark şans payında kaldı:
+
+| | eklenmeden | eklenince |
+|---|---|---|
+| test klibi, kavga / yanlış | 12,7 / 48, 4,7 / 45 | 14,3 / 48, 4,3 / 45 |
+| BEHAVE yanlış FIGHT | 98 sn | 119 sn |
+| koridor test yarısı yanlış FIGHT | 3 sn | 9 sn |
+
+TCN bu yüzden değiştirilmedi. B3'teki "kalan sorun veri" tahmini yanlıştı.
+
+**Neden.** TCN tek kişinin iskeletini görüyor, karşısındakini görmüyor.
+Ayrıca 2 sn kesintisiz iz istiyor; kavgada iz kopuyor (102 eğitim klibinin
+81'inde yakın ve hareketli çift var, pencere yalnız 59'unda kuruluyor).
+
+**Çözüm.** `models/pair.py`: yakın her çiftin son 1 sn'si 21 ortak
+öznitelikle özetlenir (mesafe ve değişimi, bileğin karşıdakinin gövdesine
+uzaklığı ve hızı, iki kişinin uzuv hızı...), 5 küçük ağın ortalaması
+puanlar. Eğitim: `python -m eval.pair_train` (~1 dk). Ağırlık
+(`models/pair.pt`, git dışı) varsa FIGHT kararı onundur ve aday iki izi de
+taşır; yoksa karar TCN'de kalır. FALL ve RUN değişmedi.
+
+Kümenin tamamı eğitimden çıkarılınca klip düzeyinde ayırma (AUC, 0,5 =
+rastgele): UT 0,73 → **0,84**, BIT 0,52 → **0,74**, güvenlik kamerası
+kümesi 0,59 → **0,67**.
+
+Aynı durumda olay düzeyi, eşik 0,8 (25 kare/sn):
+
+| dışarıda bırakılan | TCN: kavga / yanlış | çift modeli: kavga / yanlış |
+|---|---|---|
+| UT | 26 / 60, 14 / 60 | 55 / 60, 33 / 60 |
+| BIT | 13 / 150, 14 / 166 | 59 / 150, 18 / 166 |
+| koridor A | 25 sn (E2 ort.) | 24 sn |
+
+Görülmemiş test (BEHAVE, 35 dakika, 6 kavga; gerçek karar kodu):
+
+| | TCN | çift modeli |
+|---|---|---|
+| 25 kare/sn | 6 / 6, yanlış 46 olay (114 sn) | 6 / 6, **16 olay (41 sn)** |
+| 12,5 kare/sn | 5 / 6, 40 olay (95 sn) | 6 / 6, **6 olay (19 sn)** |
+| 5 kare/sn | 6 / 6, 39 olay (95 sn) | 5 / 6, **2 olay (9 sn)** |
+
+- Eşik (0,8) dışarıda bırakılan kümelerde seçildi, BEHAVE'e göre
+  değiştirilmedi. Düşük kare hızlı kopyalar BEHAVE'de 5 kare/sn'de 2 / 6
+  görülünce eklendi; yani BEHAVE bu karar için kör değil.
+- Yakın temas hâlâ zor: UT'de itme / yumruk dışındaki 60 klibin (tokalaşma,
+  sarılma, işaret etme) 33'ünde yanlış alarm var, TCN'de 14'tü.
+- Güvenlik kamerası kümesi tümüyle dışarıdayken 150 kavganın 27'si olay
+  oluyor. Klipler 2 sn, olay şartı bunların çoğuna sığmıyor; gerçek
+  kavgada oran ölçülmedi.
+- Yük: model koşusu başına ortanca ~2 ms, kalabalıkta %95'lik ~15 ms;
+  saniyede 5 koşu. Pilot kliplerde kare hızı 34–44.
+- Testler, veritabanları açıkken: 713 geçti, 2 atlandı.
+
 Worktree'de koşarken `models/tcn.pt` ve `models/tcn_meta.json` ana
 dizinden kopyalanmalı; yoksa hat sessizce yalnız kuralla koşar (yalnız bir
 uyarı satırı basar).
@@ -2034,13 +2092,11 @@ uyarı satırı basar).
 
 **Saha çekimi kalktı (2026-12-28): 14B açık veriyle yapılıyor.** Sıra:
 
-1. Gerçek güvenlik kamerası kavgası ekle (Surveillance Camera Fight
-   Dataset; indirme onayı bekliyor), modeli yeniden eğit, B3 tablosuyla
-   karşılaştır.
+1. BEHAVE'de yanlış RUN (35 dakikada 41 olay): şimdi en çok yanlış alarm
+   veren tip. 17'deki zemin hızı (BEHAVE zemin noktaları) ile birlikte.
 2. 15: ChokePoint ile yüz eşiği ve ReID dağılımı.
-3. 17: BEHAVE zemin noktalarıyla RUN önce / sonra.
-4. 14.5: bu kliplerin olaylarında iptal / kaçırma.
-5. 18 (24 saatlik koşu), 19 (tez; "saha" değil "açık veri kümeleri").
+3. 14.5: bu kliplerin olaylarında iptal / kaçırma.
+4. 18 (24 saatlik koşu), 19 (tez; "saha" değil "açık veri kümeleri").
 
 Ayrıntı: "Aşama 14B". Aşağıdaki çekim adımları geçersiz, geçmiş için
 duruyor.
@@ -2255,6 +2311,7 @@ Panel `http://localhost:8000`, kullanıcı `admin`, şifre `.env`'deki
 | 2026-12-01 | Koruma yalnız "hareketli kamera" işaretlilerde | Sabit kamerada kazancı yok; gece/gündüz geçişinde bölge alarmlarını susturma riski var |
 | 2026-12-01 | Koruma 1 sn kararlılık şartı kısaltılmadı | `zone_01`'de hareketin ilk 1,5 sn'sinde 37 bölge adayı kalıyor; eşik klibe uydurulmaz |
 | 2026-12-28 | Saha çekimi yerine açık veri kümeleri | Kullanıcının çekim olanağı yok; kümeler eğitimde kullanılmadı, daha çok kişi ve sahne var. Bedeli: gerçek kamera ve 25 sn yerde kalma ölçülmüyor |
+| 2026-12-28 | FIGHT kararı TCN'den çift modeline geçti (`models/pair.py`) | TCN karşıdaki kişiyi görmüyor; veri eklemek düzeltmedi. BEHAVE yanlış 46 → 16 olay, 6 / 6 kavga. Bedeli: ikinci bir ağırlık dosyası, UT'de yakın temasta daha çok yanlış |
 | 2026-12-28 | Modelin FIGHT'ı için uzuv hızı 0,4 → 0,8; güven eşiği 0,60 kaldı | Güven 0,95 görülmemiş kümede kavgayı 26 → 8 düşürüyor, uzuv hızı 26'da tutuyor. BEHAVE yanlış 202 → 116 sn, 6 / 6 kavga |
 | 2026-12-28 | Alarm kesme tek yerde (`EventLimiter`), kural başına değil | Geç alarm kesintisiz aday üreten her kuralda vardı. Bedeli: uzun olayın kayıtlı süresi alt sınır, dakikada bir yeni olay |
 | 2026-12-28 | Koridor senaryolarının yarısı eğitime alındı | Yanlış FIGHT ev içi olumsuz örnekle azalmadı. Bedeli: koridor artık görülmemiş kamera sayılmaz; o rol BEHAVE'in |
