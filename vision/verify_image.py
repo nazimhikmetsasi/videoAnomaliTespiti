@@ -10,6 +10,7 @@ bu yuzden once `canvas_to_frame` ile kare uzayina cevrilir.
 from __future__ import annotations
 
 import math
+from pathlib import Path
 
 import cv2
 import numpy as np
@@ -17,6 +18,8 @@ import numpy as np
 from vision.source import Frame
 from vision.stages.preprocess import FRAME_H, FRAME_W, _scaled
 
+DET_MODEL = "models/face_detection_yunet_2023mar.onnx"
+LEFT_FACE_SCORE = 0.4              # acik kalan yuz aramasi: fazla ortmek zararsiz, tanimadan (0,8) gevsek
 HEAD_KP = (0, 1, 2, 3, 4)          # COCO: burun, gozler, kulaklar
 KP_MIN_CONF = 0.3
 STRIP_H = 360                      # serit yuksekligi (px)
@@ -94,6 +97,15 @@ def blur_heads(image: np.ndarray, people: list[dict]) -> np.ndarray:
     return out
 
 
+def _to_frame(s: dict, hw: tuple[int, int]) -> dict:
+    bbox = canvas_to_frame(np.array(s["bbox"], dtype=np.float64).reshape(2, 2), hw).reshape(4)
+    kp = None
+    if s.get("kp") is not None:
+        kp = np.array(s["kp"], dtype=np.float64)
+        kp[:, :2] = canvas_to_frame(kp[:, :2], hw)
+    return {"bbox": bbox, "kp": kp}
+
+
 def _people_at(samples_by_track: dict[int, list[dict]], idx: int, hw: tuple[int, int]) -> dict[int, dict]:
     """Her iz icin idx'e en yakin (<= MATCH_IDX) ornek, kare uzayina cevrilmis."""
     out: dict[int, dict] = {}
@@ -101,12 +113,33 @@ def _people_at(samples_by_track: dict[int, list[dict]], idx: int, hw: tuple[int,
         s = min(lst, key=lambda s: abs(s["idx"] - idx))
         if abs(s["idx"] - idx) > MATCH_IDX:
             continue
-        bbox = canvas_to_frame(np.array(s["bbox"], dtype=np.float64).reshape(2, 2), hw).reshape(4)
-        kp = None
-        if s.get("kp") is not None:
-            kp = np.array(s["kp"], dtype=np.float64)
-            kp[:, :2] = canvas_to_frame(kp[:, :2], hw)
-        out[tid] = {"bbox": bbox, "kp": kp}
+        out[tid] = _to_frame(s, hw)
+    return out
+
+
+def _gap_heads(samples_by_track: dict[int, list[dict]], idx: int, hw: tuple[int, int]) -> list[tuple]:
+    """Izleyicinin o an kacirdigi kisiler (+-MATCH_IDX icinde ornek yok): bas
+    bolgesi bosluktan onceki ve sonraki ornegin baslarini birlikte orten
+    dikdortgendir. Tek yanda ornek varsa bolge kendi boyu kadar genisler:
+    kisi o yerden uzaklasmis olabilir. Bu olmadan yuz ACIK gidiyordu
+    (BEHAVE / GMDCSA-24, 14B B7)."""
+    out: list[tuple] = []
+    for lst in samples_by_track.values():
+        if min(abs(s["idx"] - idx) for s in lst) <= MATCH_IDX:
+            continue
+        before = [s for s in lst if s["idx"] < idx]
+        after = [s for s in lst if s["idx"] > idx]
+        ends = ([max(before, key=lambda s: s["idx"])] if before else []) + \
+               ([min(after, key=lambda s: s["idx"])] if after else [])
+        boxes = []
+        for p in (_to_frame(s, hw) for s in ends):
+            r = head_region(p["kp"], p["bbox"])
+            boxes.append(r[1:] if r[0] == "dikdortgen"
+                         else (r[1] - r[3], r[2] - r[3], r[1] + r[3], r[2] + r[3]))
+        x1, y1 = min(b[0] for b in boxes), min(b[1] for b in boxes)
+        x2, y2 = max(b[2] for b in boxes), max(b[3] for b in boxes)
+        pad = 0.5 * max(x2 - x1, y2 - y1) if len(boxes) == 1 else 0.0
+        out.append(("dikdortgen", x1 - pad, y1 - pad, x2 + pad, y2 + pad))
     return out
 
 
@@ -125,11 +158,31 @@ def _strip(parts: list[np.ndarray]) -> np.ndarray:
     return np.hstack(row)
 
 
+def _cover_left_faces(strip: np.ndarray) -> np.ndarray:
+    """Son katman: hic iz almamis kisinin (onu kapali, yeni girmis) yeri
+    bilinmez, yuzu seritte aranip mozaiklenir (yerinde degistirir). Yuzler
+    10-20 px oldugu icin 2 kat buyutulur. Model dosyasi yoksa atlanir."""
+    if not Path(DET_MODEL).is_file():
+        return strip
+    h, w = strip.shape[:2]
+    # Bayt olarak okunur: OpenCV Windows'ta ASCII olmayan yolu acamiyor. Kamera
+    # basina ayri kanit is parcacigi var, dedektor paylasilmaz (dosya 230 KB).
+    det = cv2.FaceDetectorYN.create("onnx", np.frombuffer(Path(DET_MODEL).read_bytes(), np.uint8),
+                                    np.empty(0, np.uint8), (2 * w, 2 * h), LEFT_FACE_SCORE)
+    _, faces = det.detect(cv2.resize(strip, (2 * w, 2 * h), interpolation=cv2.INTER_CUBIC))
+    for f in faces if faces is not None else ():
+        x, y, fw, fh = (float(v) / 2 for v in f[:4])
+        _mosaic(strip, ("dikdortgen", x - 0.3 * fw, y - 0.3 * fh, x + 1.3 * fw, y + 1.3 * fh))
+    return strip
+
+
 def build_strips(frames: list[Frame], samples: list[dict], event_tracks: set[int],
                  best_wall_ts: float) -> tuple[np.ndarray, np.ndarray] | None:
     """(kirp, tam). OFFSETS_SEC anlarina en yakin uc tampon karesi; her karede
     o karenin idx'ine sahip (yoksa +-3 kare icindeki en yakin) TUM iz
-    ornekleriyle baslar bulaniklastirilir. kirp: olayin izlerinin uc karedeki
+    ornekleriyle baslar bulaniklastirilir; o an ornegi olmayan izlerin basi
+    boslugun iki ucundan ortulur (`_gap_heads`), hic izi olmayan
+    yuz son seritte aranir (`_cover_left_faces`). kirp: olayin izlerinin uc karedeki
     birlesik kutusu + %25 pay, uc karede AYNI cerceve (hareket gorunsun);
     tam: kare oldugu gibi. Ikisi de STRIP_H yuksekligine olceklenip yan yana,
     4 px siyah ayracla. Olayin izine ait hic ornek yoksa None (gorsel yok,
@@ -145,7 +198,10 @@ def build_strips(frames: list[Frame], samples: list[dict], event_tracks: set[int
     for off in OFFSETS_SEC:
         f = min(frames, key=lambda f: abs(f.ts - (best_wall_ts + off)))
         people = _people_at(by_track, f.idx, f.image.shape[:2])
-        blurred.append(blur_heads(f.image, list(people.values())))
+        img = blur_heads(f.image, list(people.values()))
+        for region in _gap_heads(by_track, f.idx, f.image.shape[:2]):
+            _mosaic(img, region)
+        blurred.append(img)
         boxes += [p["bbox"] for t, p in people.items() if t in event_tracks]
     if not boxes:
         return None
@@ -159,4 +215,4 @@ def build_strips(frames: list[Frame], samples: list[dict], event_tracks: set[int
     if cx2 - cx1 < 2 or cy2 - cy1 < 2:
         return None
     crops = [im[cy1:cy2, cx1:cx2] for im in blurred]
-    return _strip(crops), _strip(blurred)
+    return _cover_left_faces(_strip(crops)), _cover_left_faces(_strip(blurred))

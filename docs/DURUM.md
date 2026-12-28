@@ -11,13 +11,13 @@ başlanacak aşamanın plan dosyası. Aşama 0–12.6'nın ölçümleri ve bulgu
 
 ## Şu an neredeyiz
 
-**Aşama 14B başladı — çekim yerine açık veri** (2026-12-28). Kullanıcı
-çekim yapamıyor; bekleyen ölçümler CAVIAR, BEHAVE, GMDCSA-24 ve ChokePoint
-ile yapılıyor. B0 ölçüldü: düşme 0,73 (karanlıkta 0,56);
-kalabalık sahnede yanlış alarm çok yüksek; LOITERING canlıda hiç olaya
-dönüşemiyor (hata). Ayrıntı: "Aşama 14B".
+**Aşama 14B tamamlandı — çekim yerine açık veri** (2026-12-28). Kullanıcı
+çekim yapamıyor; bekleyen ölçümler CAVIAR, BEHAVE, GMDCSA-24, ChokePoint
+ve Surveillance Camera Fight ile yapıldı. İlk ölçümün (B0) bulduğu
+sorunlar B1–B5'te düzeltildi ya da azaltıldı; yüz, Gemini ve panel B6–B8'de. Ayrıntı:
+"Aşama 14B". **Sıradaki: 18 (24 saatlik koşu).**
 
-**Aşama 17 tamamlandı — derinlik koşusu veri bekliyor** (2026-12-01).
+**Aşama 17 tamamlandı** (2026-12-01; açık veriyle ölçüldü, 14B B5).
 - **Hareketli kamera koruması:** referans görünüme kişi maskeli benzerlik.
   Kamera ev konumundan ayrılınca bölge kuralları askıya alınır. Yalnız
   "hareketli kamera" işaretli kameralarda açık.
@@ -27,11 +27,12 @@ dönüşemiyor (hata). Ayrıntı: "Aşama 14B".
   - ev konumunda değişmedi (229 / 49).
 - Sabit kameralarda koruma hiç tetiklenmedi.
 - **Zemin kalibrasyonu:** panelden 4 nokta; ayak noktasından m/s hız,
-  2,5 m/s üstü koşu. Gerçek ölçüm 14B kayıtlarını bekliyor.
+  2,5 m/s üstü koşu. BEHAVE'de yanlış koşu olayını 19 → 9'a indirdi,
+  kalan 9'u gerçek koşu (B5).
 
 Ayrıntı: "Aşama 17".
 
-**Aşama 15 tamamlandı — mesafe taraması veri bekliyor** (2026-12-01).
+**Aşama 15 tamamlandı** (2026-12-01; ChokePoint ile ölçüldü, 14B B6).
 - Koruma modunda olaydaki herkes kayıtlı "bilinen" kişiyse bildirim
   bastırılır. Düşme ve koşarak bölge ihlali hariç; onlar her zaman
   bildirilir.
@@ -47,7 +48,7 @@ Ayrıntı: "Aşama 17".
 
 Ayrıntı: "Aşama 15".
 
-**Aşama 14.5 tamamlandı — saha ölçümü veri bekliyor** (2026-11-30).
+**Aşama 14.5 tamamlandı** (2026-11-30; açık veriyle ölçüldü, 14B B7).
 Gemini, FALL / FIGHT / RUN olaylarını yüzleri bulanıklaştırılmış üç
 karelik bir görselle doğruluyor. Bulanıklaştırma görü sürecinde
 yapılıyor; dışarı bulanıksız kare çıkmıyor. Varsayılan kip `onem`:
@@ -78,7 +79,7 @@ Docker CPU tavanları eklendi, FPS'e etkisi gürültü içinde. Ayrıntı:
 "Aşama 16".
 
 Sıra değişti: 16 → 14.5 → 15 → 17, saha çekimi (14B) en sona alındı
-(kullanıcı kararı; ayrıntı "Bir sonraki adım"). **Sıradaki: 15.**
+(kullanıcı kararı; ayrıntı "Bir sonraki adım").
 
 **Aşama 14A tamamlandı** (2026-11-26): çekim protokolü, kayıt aracı
 (`scripts/record_session.py`) ve saha değerlendirme aracı
@@ -199,12 +200,13 @@ değerlendirmeyle ölçülecek.
 | 11 | ReID ölçümü ve FIGHT kök nedeni | Tamamlandı — ReID ölçüldü (F1 0.15), hatta bağlanmadı; FIGHT duyarlılığı 0.07 → 0.80 |
 | 12 | İşletim sağlamlaştırma | Tamamlandı (12.1–12.6) |
 | 13 | Bütünsel inceleme ve düzeltmeler | Tamamlandı (13.0–13.7) |
-| 14 | Saha kayıtları + TCN ince ayarı | 14A tamam (protokol, kayıt ve değerlendirme araçları); 14B açık veriyle sürüyor (çekim kalktı) |
+| 14 | Saha kayıtları + TCN ince ayarı | 14A tamam (protokol, kayıt ve değerlendirme araçları); 14B açık veriyle tamam (çekim kalktı) |
 | 16 | Hız: CPU rekabeti, TensorRT FP16, 4K çözme | Tamamlandı — tam yığın 3 kamera 42,5–46,8 → 65,4–65,5 FPS; 4K `pace_lag` 0,07–0,11 sn |
-| 14.5 | Gemini ile olay doğrulaması | Kod + pilot ön ölçüm tamam; saha kayıtlarında iptal / kaçırma **veri bekliyor**; gizlilik kararı kullanıcıda |
-| 15 | Yüz tanıma, bilinen kişi, kritik filtre | Kod + mevcut kliplerle ölçüm tamam; FPS etkisi yok; mesafe taraması ve ReID **veri bekliyor** |
-| 17 | Hareketli kamera koruması, zemin kalibrasyonu | Kod + `zone_01` ölçümü tamam; derinlik yönündeki koşu **veri bekliyor** |
-| 14B, 18, 19 | Açık veriyle bekleyen ölçümler, 24 sa koşu, tez | 14B sürüyor → 18 → 19 |
+| 14.5 | Gemini ile olay doğrulaması | Tamamlandı — açık veride 123 olayla ölçüldü (14B B7); kip `onem` kalıyor |
+| 15 | Yüz tanıma, bilinen kişi, kritik filtre | Tamamlandı — ChokePoint ile ölçüldü (14B B6); eşikler değişmedi, ReID hatta bağlanmıyor |
+| 17 | Hareketli kamera koruması, zemin kalibrasyonu | Tamamlandı — koruma hatası düzeltildi, BEHAVE'de ölçüldü (14B B5) |
+| 14B | Bekleyen ölçümler, açık veriyle | Tamamlandı (B0–B8) |
+| 18, 19 | 24 sa koşu, tez | Sırada |
 
 ---
 
@@ -1455,7 +1457,8 @@ Plan `docs/ASAMA14_5_PLAN.md`. Ham sonuçlar `logs/verify145.json` ve
   Gerçek karelere bakılarak iki kez büyütüldü. `fall_01` düşme anında
   yalnız kulak güvenilirdi ve kişi kameraya yakındı: ilk formül (0,09 ×
   yükseklik) ve ikincisi (0,10 × uzun kenar) yüzü tam kapatmadı.
-- Kalan risk: hiç iz almamış kişinin yüzü kapanmaz.
+- Hiç iz almamış ya da o an kaçırılmış kişinin yüzü açık kalıyordu; 14B
+  B7'de iki ek katmanla kapatıldı.
 - Ücretli katman bir yapılandırma işi, kod değişmez.
 
 ### Pilot ön ölçüm
@@ -2147,9 +2150,135 @@ olayları 3293–3295; Telegram'a gitmedi (3 skipped).
 
 Testler, veritabanları açıkken: 718 geçti, 2 atlandı.
 
+### B6 — yüz eşiği ve ReID (2026-12-28)
+
+ChokePoint P1E: kapıdan giren 25 kişi, 3 kamera (800x600), aynı gün iki
+geçiş. Gerçek hat koşuldu (poz, izleyici, baş kırpımı, yüz modeli; iz
+başına 0,5 sn'de bir örnek, en iyi 5'in ortalaması); kişi kimliği kümenin
+göz etiketlerinden. Kayıt birinci geçişten, sorgu ikinci geçişten.
+
+**Yüz.** "Yabancı": galeride olmayan birinin kayıtlı biri sayılması; 4
+kişilik ev galerisi (rastgele seçimlerle) için:
+
+| kayıt, sorgu | tanınan 0,40 / 0,45 / 0,50 | yabancı 0,40 / 0,45 / 0,50 |
+|---|---|---|
+| 3 foto, bütün geçiş (75 iz) | 1,00 / 1,00 / 0,99 | %0,7 / %0,45 / 0 |
+| 1 foto, bütün geçiş | 1,00 / 1,00 / 0,95 | 0 / 0 / 0 |
+| 3 foto, yüz yalnız 40–60 px (57 iz) | **0,81** / 0,67 / 0,54 | %0,4 / 0 / 0 |
+| 1 foto, yüz yalnız 40–60 px | **0,65** / 0,49 / 0,46 | 0 / 0 / 0 |
+| 3 foto, yüz 20–40 px (15 iz) | 0,40 / 0,33 / 0,20 | 0 / 0 / 0 |
+
+- **Eşikler değişmedi:** "bilinen" 0,40, "belirsiz" 0,30, en küçük yüz
+  40 px. 0,45 uzakta tanımayı 14–16 puan düşürüyor, yabancıda kazancı
+  0,25 puan. 25 kişilik galeride 0,40'ta yabancı 75 izin 3'ü.
+- Hiçbir iz başka bir kayıtlı kişiyle karıştırılmadı (75 / 75).
+- **Kayıtta en az 3 fotoğraf öneriliyor:** uzakta 0,65 → 0,81. Panel notu
+  yeni tasarıma eklenecek (B8).
+- Yüzü küçültülmüş kareyle yapılan eski tarama iyimserdi: küçültülmüş 40
+  px'te 0,99, gerçekten uzaktaki 40–50 px karede 0,79. Uzak yüz yalnız
+  küçük değil, bulanık ve başka açıda.
+- Sınır: aynı gün, aynı kapı, aynı ışık. Telefon fotoğrafıyla kayıt ya da
+  aylar sonrası ölçülmedi; 15'te `fall_01` kişisi hareketli tek kareyle
+  kaydedilince tanınmamıştı (0,18–0,24).
+
+**Görünümle yeniden tanıma (ReID)**, `yolo26s-reid.onnx`, kosinüs:
+
+| | aynı kişi, ortanca | farklı kişi, ortanca | ayırma (AUC) |
+|---|---|---|---|
+| aynı kamera, sonraki geçiş | 0,72 | 0,54 | 0,77 |
+| farklı kamera, aynı geçiş | 0,41 | 0,31 | 0,68 |
+| farklı kamera, sonraki geçiş | 0,41 | 0,31 | 0,68 |
+
+- Aynı kamerada 25 kişi arasından doğru kişi ilk sırada: 40 / 75.
+- 0,75 eşiği aynı kişinin %40'ını bağlıyor, farklı kişilerin %8'ini de.
+- **Hatta bağlanmıyor** (11'in kararı sürüyor). 11'de neden olarak düşük
+  çözünürlük gösterilmişti; burada kişi ~360 px yüksek ve kıyafet aynı,
+  sonuç yine yetersiz. Kısıt modelin kendisi. Ham kare kırpımı bu yüzden
+  eklenmedi (kaynak zaten 0,9 ölçekte kullanılıyor).
+- Tekrar gelen kişiyi yüz tanıma bağlıyor; ReID yalnız ardışık karelerde
+  izleyicinin işini görüyor.
+
 Worktree'de koşarken `models/tcn.pt`, `models/tcn_meta.json` ve
 `models/pair.pt` ana dizinden kopyalanmalı; yoksa hat sessizce yalnız kuralla koşar (yalnız bir
 uyarı satırı basar).
+
+### B7 — Gemini doğrulaması ve görseldeki açık yüzler (2026-12-28)
+
+BEHAVE, GMDCSA-24 (kişi 3–4) ve eğitime girmeyen koridor kliplerinin
+bütün FALL / FIGHT / RUN olayları: gerçek karar kodu + Spark süzgeci, 123
+olay, olay başına bir kırpım görseli, `gemini-3.5-flash-lite`, ücretsiz
+katman. Biri yanıtsız kaldı. "Gerçek": aynı türden etiketle ±1 sn örtüşen.
+
+| | olay | evet | belirsiz | hayır (hepsi güven ≥ 0,8) |
+|---|---|---|---|---|
+| gerçek FALL | 31 | 27 | 1 | **3** |
+| gerçek FIGHT | 28 | 27 | 1 | 0 |
+| gerçek RUN | 7 | 7 | 0 | 0 |
+| etiketsiz FALL | 16 | 1 | 5 | 10 |
+| etiketsiz FIGHT | 18 | 10 | 5 | 3 |
+| etiketsiz RUN | 22 | 6 | 2 | 14 |
+| **gerçek, toplam** | 66 | 61 | 2 | **3** |
+| **etiketsiz, toplam** | 56 | 17 | 12 | **27** |
+
+- `iptal` kipi yanlış alarmın 27 / 56'sını silerdi, ama 66 gerçek olayın
+  3'ünü de. Yol haritasındaki kural ("kaçırma varsa iptal kapalı")
+  gereği **kip `onem` kalıyor**: yanlışın 39 / 56'sında, gerçeğin 5 /
+  66'sında önem bir basamak düşüyor, hiçbir olay silinmiyor.
+- Silinecek üç gerçek düşmenin üçü de yatağa düşme: en güçlü an düşüş
+  bittikten sonraya denk gelmiş, üç karede yalnız yatan kişi görünüyor.
+  GMDCSA-24 etiketi klibin tamamını düşme sayıyor.
+- FIGHT ve RUN'da 35 gerçek olayın hiçbiri "hayır" almadı. Türe göre
+  iptal düşünülebilir ama 35 olay azdır (gerçek kaçırma %8'e kadar
+  olabilir); yapılmadı.
+- FIGHT'ı ayıramıyor: etiketsiz 18 olayın 10'una "evet" diyor. "Evet"
+  denen 6 RUN'ın bir bölümü gerçekten koşan, etiketlenmemiş kişi (B5).
+- Yanıt süresi ortanca 2,4 sn, %95'i 4,8 sn. İlk geçişte 123 isteğin 16'sı
+  yanıtsız kaldı (11 kez HTTP 503, 5 kez 8 sn zaman aşımı); bu durumda
+  olay olduğu gibi bildirilir.
+
+**Gizlilik hatası bulundu ve düzeltildi.** Doğrulama görselinde baş,
+izleyicinin ±3 kare içindeki örneğiyle bulanıklaştırılıyordu. İzleyici
+kişiyi o an kaçırdıysa yüz **açık** gidiyordu (123 görselin en az 8'inde;
+14.5'ten beri canlı hatta da aynı kod, ama kameralar "evde" kipinde olduğu
+için canlıdan hiç görsel gitmedi: 2914 olayın hiçbirinde doğrulama yok). Şimdi `vision/verify_image.py`:
+
+- `_gap_heads`: boşluktan önceki ve sonraki baş konumunu birlikte örter.
+  Yalnız bir yanda örnek varsa bölge genişler.
+- `_cover_left_faces`: hiç iz almamış kişi (önü kapalı, yeni girmiş) için
+  şerit 2 kat büyütülüp YuNet ile taranır, bulunan yüz mozaiklenir. Şerit
+  başına ~80 ms, kanıt iş parçacığında. Model dosyası yoksa bu katman
+  atlanır.
+- Kalan: hiç izi olmayan ve yandan görünen birkaç kişinin 8–10 px'lik
+  yüzü. YuNet bulamıyor; tanıma eşiği 40 px.
+- Hata ölçümün ortasında görüldü. O ana kadarki 65 yanıt (yalnız açık veri
+  kümesi görüntüsü, ev kamerası değil) atıldı, ölçüm düzeltilmiş
+  görsellerle baştan yapıldı.
+- Gerçek programda denendi: 30 sn'lik kavga kesitinde yazılan görsellerin
+  bakılan 6'sında bütün başlar örtülü.
+
+### B8 — panel ekranları tarayıcıda (2026-12-28)
+
+Boş bir deneme veritabanıyla açılan ayrı bir panel kopyasında, görüntüsü
+20. sn'de kayan bir kliple denendi. Canlı veritabanına ve Telegram'a
+dokunulmadı.
+
+- **Çalışan:** kişi kaydı (yüzsüz fotoğraf "yuz bulunamadi" ile
+  reddediliyor, geçerli fotoğraf kaydoluyor, silince gömme de siliniyor),
+  kritik filtre, bölge çizimi, zemin kalibrasyonu, hareketli kamera
+  anahtarı, "BÖLGELER ASKIDA" rozetinin görünmesi ve kaybolması.
+- **Bulunan kusurlar.** Panel aynı gün ayrı bir işte yeniden tasarlandığı
+  için düzeltmeler buraya alınmadı, o işe devredildi:
+  - Yeni tasarımda çözülmüş: "Kişiler" bağlantısı 12 sayfanın 7'sinde
+    hiç çıkmıyordu; Canlı İzleme'de sabit yazılmış sahte değerler vardı
+    (Olaylar "12", "CPU: 34%", "MEM: 12GB").
+  - **Açık:** "BÖLGELER ASKIDA" rozeti kamera adının altında kalıp
+    görünmüyor (`frontend/js/index.js`, `hold.className`: `top-2` yerine
+    `bottom-2`).
+  - **Açık:** kalibrasyon panelinde nokta adları ile "Kaydet" ve "Temizle"
+    yazıları koyu zeminde okunmuyor (`frontend/js/bolgeler.js`,
+    `calibPanel.className` içine `text-on-surface`).
+  - **Açık:** Kişiler'de "en az 3 fotoğraf önerilir" notu (B6).
+- Yeni tasarım bittikten sonra bu deneme bir kez daha yapılmalı.
 
 ---
 
@@ -2157,10 +2286,10 @@ uyarı satırı basar).
 
 **Saha çekimi kalktı (2026-12-28): 14B açık veriyle yapılıyor.** Sıra:
 
-1. 15: ChokePoint ile yüz eşiği ve ReID dağılımı.
-2. 14.5: bu kliplerin olaylarında iptal / kaçırma.
-3. Yeni panel ekranlarını tarayıcıda denemek.
-4. 18 (24 saatlik koşu), 19 (tez; "saha" değil "açık veri kümeleri").
+1. Yeni panel tasarımı bitince tarayıcı denemesini yinelemek (B8'deki üç
+   açık madde).
+2. 18: 24 saatlik kesintisiz koşu.
+3. 19: tez metni ("saha" değil "açık veri kümeleri").
 
 Ayrıntı: "Aşama 14B". Aşağıdaki çekim adımları geçersiz, geçmiş için
 duruyor.
@@ -2375,6 +2504,10 @@ Panel `http://localhost:8000`, kullanıcı `admin`, şifre `.env`'deki
 | 2026-12-01 | Koruma yalnız "hareketli kamera" işaretlilerde | Sabit kamerada kazancı yok; gece/gündüz geçişinde bölge alarmlarını susturma riski var |
 | 2026-12-01 | Koruma 1 sn kararlılık şartı kısaltılmadı | `zone_01`'de hareketin ilk 1,5 sn'sinde 37 bölge adayı kalıyor; eşik klibe uydurulmaz |
 | 2026-12-28 | Saha çekimi yerine açık veri kümeleri | Kullanıcının çekim olanağı yok; kümeler eğitimde kullanılmadı, daha çok kişi ve sahne var. Bedeli: gerçek kamera ve 25 sn yerde kalma ölçülmüyor |
+| 2026-12-28 | Gemini doğrulaması `onem` kipinde kalıyor, `iptal` açılmıyor | 122 olayda yanlışın 27 / 56'sını siliyor ama 66 gerçek olayın 3'ünü de; kural önceden yazılıydı (B7) |
+| 2026-12-28 | Doğrulama görselinde iki ek örtme katmanı | İzleyici kişiyi kaçırınca yüz açık gidiyordu (B7) |
+| 2026-12-28 | Yüz eşikleri 0,40 / 0,30 / 40 px kaldı; kayıtta en az 3 fotoğraf öneriliyor | 25 kişiyle ölçüldü: 0,45 uzakta tanımayı 0,81 → 0,67 düşürüyor. Bedeli: yabancıyı bilinen sayma %0,7 (4 kişilik ev) |
+| 2026-12-28 | ReID olay kimliği için kullanılmıyor (kesin) | Yüksek çözünürlükte de 25 kişiden 40 / 75 doğru; neden çözünürlük değilmiş |
 | 2026-12-28 | `run_gait_speed` 1,50 → 1,90; kamera takibi için ayrı ayak bileği yolu | Adım hızı gövdenin ilerlemesini de içeriyor. BEHAVE etiketsiz RUN 41 → 19 olay, 5 / 5 koşu. Bedeli: klip kümesinde koşu 71 → 66 / 104 |
 | 2026-12-28 | Zemin kalibrasyonu varsa 2,0 m/sn altında RUN yok | Yalnız ek yol olarak yanlışı azaltmıyordu; eleyici olunca 19 → 9, kalanların hepsi ≥ 2,9 m/sn. Bedeli: yanlış girilen kalibrasyon koşuyu susturur |
 | 2026-12-28 | Kamera "dışarıda" iken RUN yok | Kullanıcı kararı; takip edilen yürüyen koşuyor görünüyordu. Bedeli: o sırada gerçek koşu da bildirilmez |
@@ -2423,21 +2556,6 @@ Her maddenin yanında kapatılacağı aşama (`docs/YOL_HARITASI.md`).
 - **LOITERING duyarlılığı; FIGHT / LOITERING `min_sec`** (→ 14): geçerli
   olumlu oyalanma örneği yok (12.6); `min_sec` 0.5 / 2.0 ölçüme değil akıl
   yürütmeye dayanıyor
-- **ReID kalabalık / kesişmeli sahnede ölçülmedi** (→ 15): pilot kliplerde
-  `--no-reid` ID sayılarını değiştirmiyor; olay galerisi Aşama 11'de
-  çalışmadı (F1 0.15)
-- **17 derinlik yönündeki koşu** (→ 14B, veri bekliyor): işaretli zemin +
-  `kosu_derinlik`; RUN duyarlılığı önce / sonra (`docs/ASAMA14_PLAN.md`
-  §1.2 ek istekler)
-- **15 gönüllü kaydı ve gerçek mesafe taraması** (→ 14B, veri bekliyor):
-  yüz px → doğru eşleşme, yabancıyı bilinen sayma oranı, eşik; ReID
-  dağılımı gerçek kamerada
-- **15 rıza metni** (kullanıcı): paneldeki KVKK notunun hukuki
-  yeterliliği
-- **14.5 gizlilik kararı** (kullanıcı): yüz bulanıklaştırma + ücretsiz
-  katman (varsayılan) mı, ücretli katman mı
-- **14.5 saha ölçümü** (→ 14B, veri bekliyor): iptal sonrası yanlış
-  alarm azalması ve kaçırılan gerçek olay; RUN'da hızlı yürüme / koşu
 - **Uzun epizotta doğrulama görseli yok** (→ 14B): en güçlü an epizodun
   başındaysa ve epizot ~15 sn'den uzunsa o anın iskelet örnekleri
   tampondan düşmüş oluyor (`run_01` RUN 5/6). Karar `yok`, olay

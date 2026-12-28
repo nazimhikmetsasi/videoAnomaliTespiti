@@ -17,16 +17,15 @@ import cv2
 import numpy as np
 
 from vision.evidence import POSE_BUFFER_SEC
-from vision.verify_image import canvas_to_frame, head_region
+from vision.verify_image import DET_MODEL, canvas_to_frame, head_region
 
-DET_MODEL = "models/face_detection_yunet_2023mar.onnx"
 REC_MODEL = "models/face_recognition_sface_2021dec.onnx"
 
 MIN_FACE_PX = 40          # ham karede yuz genisligi; alti "taninmayan"
 DET_SCORE = 0.8
 TOP_K = 5
 SAMPLE_SEC = 0.5          # iz basina en sik yuz denemesi
-FACE_KNOWN = 0.40         # SS6 olcumuyle gozden gecirilir
+FACE_KNOWN = 0.40         # ChokePoint, 25 kisi: 0,45 uzakta tanimayi %81 -> %67 dusuruyor (docs/DURUM.md B6)
 FACE_UNSURE = 0.30
 HEAD_FRAC = 0.35          # bas noktasi yoksa kutunun ust %35'i
 HEAD_PAD = 0.30

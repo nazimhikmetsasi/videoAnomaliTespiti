@@ -115,6 +115,39 @@ def test_build_strips_two_strips_other_heads_blurred() -> None:
     assert (tam[:, part_w:part_w + SEP_W] == 0).all()
 
 
+def test_build_strips_blurs_head_when_tracker_missed_person() -> None:
+    """Izleyici 2 nolu kisiyi orta karede kacirsa da basi ortulur."""
+    frames, samples = _scene()
+    mid_idx = min(frames, key=lambda f: abs(f.ts - 101.0)).idx
+    for keep in (lambda s: abs(s["idx"] - mid_idx) > 8,      # iki yanda ornek var
+                 lambda s: s["idx"] < mid_idx - 8):          # yalniz oncesi var
+        kalan = [s for s in samples if s["track_id"] == 1 or keep(s)]
+        assert any(s["track_id"] == 2 for s in kalan)
+        _, tam = build_strips(frames, kalan, {1}, best_wall_ts=101.0)
+        part_w = round(640 * STRIP_H / 360)
+        mid = tam[:, part_w + SEP_W: 2 * part_w + SEP_W]
+        y0, x0 = int(70 * STRIP_H / 360), int(460 * STRIP_H / 360)
+        head, noise = mid[y0 - 6:y0 + 6, x0 - 6:x0 + 6], mid[200:212, 20:32]
+        renk = lambda a: len(np.unique(a.reshape(-1, 3), axis=0))  # noqa: E731
+        assert renk(head) < 0.3 * renk(noise)
+
+
+def test_untracked_face_is_covered_in_final_strip(tmp_path, monkeypatch) -> None:
+    """Hic iz almamis kisi: serit uzerinde bulunan yuz mozaiklenir."""
+    from vision import verify_image as vi
+    model = tmp_path / "yunet.onnx"
+    model.write_bytes(b"x")
+    monkeypatch.setattr(vi, "DET_MODEL", str(model))
+    yuz = np.zeros((1, 15), np.float32)
+    yuz[0, :4] = (200, 100, 40, 40)                          # 2x uzayda
+    sahte = SimpleNamespace(detect=lambda im: (1, yuz))
+    monkeypatch.setattr(vi.cv2, "FaceDetectorYN", SimpleNamespace(create=lambda *a: sahte))
+    once = _noise(360, 640)
+    son = vi._cover_left_faces(once.copy())
+    assert not (son[50:70, 100:120] == once[50:70, 100:120]).all()
+    assert (son[100:] == once[100:]).all() and (son[:, 200:] == once[:, 200:]).all()
+
+
 def test_build_strips_none_without_event_track_samples() -> None:
     frames, samples = _scene()
     assert build_strips(frames, samples, {7}, 101.0) is None
