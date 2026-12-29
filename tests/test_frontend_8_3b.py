@@ -94,3 +94,16 @@ def test_forbidden_role_message_matches_backend() -> None:
     for name in ("kullanicilar", "denetim-kaydi"):
         assert "FORBIDDEN_MSG" in _script_source(name), name
         assert "const FORBIDDEN_MSG" not in _script_source(name), name
+
+
+def test_sablondan_kalma_sabit_degerler_yok() -> None:
+    """14B B8: yanlis model adi, sabit tarih ve uydurma sayfa sayilari."""
+    for page in FRONTEND.glob("*.html"):
+        html = page.read_text(encoding="utf-8")
+        assert "YOLOv8" not in html, page.name
+        assert "12 Eki" not in html, page.name
+    olaylar = (FRONTEND / "olaylar.html").read_text(encoding="utf-8")
+    pager = olaylar[olaylar.index("<!-- Pagination -->"):]
+    assert pager.count("<button", 0, pager.index("chevron_right</span>")) == 2
+    assert "_renderPages();" in _script_source("olaylar")
+    assert _script_source("analitik").count("+ range)") == 3

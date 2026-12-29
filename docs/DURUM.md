@@ -2272,11 +2272,17 @@ dokunulmadı.
   testleri geçiyor (60 / 60). Eski tasarımda görülen dört kusur (menüde
   eksik "Kişiler", görünmeyen "BÖLGELER ASKIDA" rozeti, okunmayan
   kalibrasyon yazıları, Canlı İzleme'deki sahte değerler) giderilmiş.
-- **Açık kalan dört küçük iş** (şablondan kalma sabit yazılar):
-  - Kamera Detay: "Model Aktif: YOLOv8-Custom". Gerçek model YOLO26s-pose.
-  - Analitik: "Son 7 Gün (12 Eki - 19 Eki)", tarih sabit.
-  - Olaylar: sayfa düğmeleri kaç olay olursa olsun "1 2 3 ... 5".
-  - Kişiler: "en az 3 fotoğraf önerilir" notu yok (B6).
+- **Şablondan kalma dört sabit yazı düzeltildi** (2026-12-29):
+  - Kamera Detay: model adı artık "YOLO26s-pose".
+  - Analitik: sahte tarih kutusu yerine çalışan seçim (son 7 gün, son 30
+    gün, tüm kayıtlar); adresteki `?gun=` ile açılır.
+  - Olaylar: sayfa düğmeleri gerçek sayfa sayısından çizilir.
+  - Kişiler: "en az 3 önerilir" notu eklendi (B6).
+  - Deneme veritabanında (213 uydurma olay) tarayıcıda denendi: Analitik
+    28 / 120 / 213 olay, Olaylar 11 sayfa; sayılar veritabanıyla aynı.
+- **Görülen, değiştirilmeyen iki nokta:** Olaylar "Son 24 saat" yazıyor
+  ama liste 24 saatle sınırlı değil; Analitik'teki "Dışa Aktar" düğmesinin
+  işlevi yok.
 
 ### B9 — bitmiş sistemde kural / model / hibrit (2026-12-28)
 
@@ -2358,9 +2364,27 @@ yığın açıkken 16 GB'ın ~1,9 GB'ı boş kaldı.
 
 1. 18 **ertelendi**: toplam 24 saatlik koşu, parçalı, bir parça 12 saatten
    uzun (komutlar "18 hazırlığı"nda, kurallar "18 — ertelendi"de).
-2. Panelde kalan dört küçük iş (B8).
-3. 19: tez metni; metin hazır, 24 saatlik koşunun tablosu ve Word
-   belgesine aktarma kaldı ("saha" değil "açık veri kümeleri").
+2. ~~Panelde kalan dört küçük iş (B8)~~ tamam (2026-12-29).
+3. 19: tez metni Word belgesine aktarıldı (2026-12-29, aşağıda). Kalan
+   tek şey 18 yapılırsa Bölüm 4.7'ye eklenecek tablo.
+
+### 19 — tez Word belgesinde güncellendi (2026-12-29)
+
+Yeni belge aslının yanında, adı "- güncel" ile bitiyor (docx ve pdf);
+eski belgeye dokunulmadı. 76 sayfa, 19 şekil, 41 tablo.
+
+- Bölüm 4 sayıları bitmiş sistemden: açık veride 42 / 49 olay (kural 24),
+  yanlış düşme 8 / 42 günlük klip, oyalanma 3 / 17.
+- Yeni bölümler: 2.9 yüz tanıma, 4.9 bilinen kişi tanıma, 4.10 olay
+  doğrulaması. 4.3 yanlış alarmların nedenleri ve azaltılması oldu.
+- Panel ekran görüntüleri yeni tasarımla yenilendi. Olay detayında
+  telemetri yok, sağlık ekranında Kafka ve Spark "ölçülmüyor" görünüyor:
+  görüntüler ayrı bir deneme kopyasından alındı.
+- Tablo, şekil, bölüm ve kaynak atıfları betikle denetlendi; karşılıksız
+  atıf ya da metinde anılmayan kaynak yok.
+- Tezde "24 saat" iddiası yok, ölçülen süre 8 saat.
+- Elle bakılacaklar: benzerlik raporu (sınır %30) alınmadı; Schwickert
+  2018'in yalnız özeti okundu; CAVIAR kaynağının yılı (2004) kesin değil.
 
 Ayrıntı: "Aşama 14B". Aşağıdaki çekim adımları geçersiz, geçmiş için
 duruyor.
@@ -2575,6 +2599,7 @@ Panel `http://localhost:8000`, kullanıcı `admin`, şifre `.env`'deki
 | 2026-12-01 | Koruma yalnız "hareketli kamera" işaretlilerde | Sabit kamerada kazancı yok; gece/gündüz geçişinde bölge alarmlarını susturma riski var |
 | 2026-12-01 | Koruma 1 sn kararlılık şartı kısaltılmadı | `zone_01`'de hareketin ilk 1,5 sn'sinde 37 bölge adayı kalıyor; eşik klibe uydurulmaz |
 | 2026-12-28 | Saha çekimi yerine açık veri kümeleri | Kullanıcının çekim olanağı yok; kümeler eğitimde kullanılmadı, daha çok kişi ve sahne var. Bedeli: gerçek kamera ve 25 sn yerde kalma ölçülmüyor |
+| 2026-12-29 | Güncel tez eski belgenin üstüne yazılmadı, yanına kaydedildi | Teslim edilen sürüm kaybolmasın |
 | 2026-12-29 | 24 saatlik koşu ertelendi; yapılınca parçalı, en az bir parça 12 saatten uzun | Bilgisayar aralıksız açık kalamıyor. Bedeli: 24 saat boyunca bellek ve FPS değişimi ölçülmüyor, yalnız en uzun parça boyunca |
 | 2026-12-28 | Görü istemcileri 401'de kendisi yeniden giriş yapar | Jeton 12 saatte doluyor, 24 saatlik koşu yarıda bozulurdu |
 | 2026-12-28 | Gemini doğrulaması `onem` kipinde kalıyor, `iptal` açılmıyor | 122 olayda yanlışın 27 / 56'sını siliyor ama 66 gerçek olayın 3'ünü de; kural önceden yazılıydı (B7) |

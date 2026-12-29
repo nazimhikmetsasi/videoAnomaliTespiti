@@ -211,6 +211,31 @@ function _buildQuery() {
     return params.toString();
 }
 
+// Ilk, son ve gecerli sayfanin komsulari; aradaki bosluk "..." olur.
+function _renderPages() {
+    while (_prevBtn.nextElementSibling !== _nextBtn) _prevBtn.nextElementSibling.remove();
+    const last = Math.max(1, Math.ceil(_total / LIMIT));
+    const cur = _offset / LIMIT + 1;
+    let prev = 0;
+    for (const p of [...new Set([1, cur - 1, cur, cur + 1, last])].filter((n) => n >= 1 && n <= last).sort((a, b) => a - b)) {
+        if (p - prev > 1) {
+            const gap = document.createElement("span");
+            gap.className = "w-6 h-6 flex items-center justify-center text-on-surface-variant text-xs";
+            gap.textContent = "...";
+            _nextBtn.before(gap);
+        }
+        const btn = document.createElement("button");
+        btn.className = "min-w-6 h-6 px-1 rounded text-xs font-semibold flex items-center justify-center " +
+            (p === cur ? "bg-secondary-container text-on-secondary-container" : "hover:bg-surface-variant text-on-surface");
+        btn.textContent = String(p);
+        btn.setAttribute("aria-label", "Sayfa " + p);
+        if (p === cur) btn.setAttribute("aria-current", "page");
+        btn.addEventListener("click", () => { _offset = (p - 1) * LIMIT; _load(); });
+        _nextBtn.before(btn);
+        prev = p;
+    }
+}
+
 async function _load() {
     let result;
     try {
@@ -240,6 +265,7 @@ async function _load() {
     _pageInfo.textContent = "Toplam " + _total + " kayıttan " + from + "-" + to + " arası gösteriliyor";
     _prevBtn.disabled = _offset === 0;
     _nextBtn.disabled = _offset + LIMIT >= _total;
+    _renderPages();
 }
 
 _filterBtn.addEventListener("click", (e) => { e.preventDefault(); _offset = 0; _load(); });

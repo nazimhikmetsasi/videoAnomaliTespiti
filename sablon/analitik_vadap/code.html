@@ -175,12 +175,12 @@
 <p class="font-body-sm text-body-sm text-on-surface-variant">Seçilen tarih aralığındaki analitik motor metrikleri ve olay dağılımları.</p>
 </div>
 <div class="flex items-center gap-stack-sm">
-<!-- Date Picker Simulation -->
-<div class="flex items-center bg-surface-container border border-outline-variant rounded px-3 py-1.5 cursor-pointer hover:bg-surface-variant transition-colors">
-<span class="material-symbols-outlined text-on-surface-variant text-[18px] mr-2">calendar_month</span>
-<span class="font-data-mono text-data-mono text-on-surface">Son 7 Gün (12 Eki - 19 Eki)</span>
-<span class="material-symbols-outlined text-on-surface-variant text-[18px] ml-4">arrow_drop_down</span>
-</div>
+<!-- Tarih araligi: secenek metnine tarihleri js/analitik.js ekler -->
+<select id="rangeSelect" aria-label="Tarih aralığı" class="bg-surface-container border border-outline-variant rounded pl-3 pr-8 py-1.5 cursor-pointer hover:bg-surface-variant transition-colors font-data-mono text-data-mono text-on-surface">
+<option value="7">Son 7 Gün</option>
+<option value="30">Son 30 Gün</option>
+<option value="0">Tüm Kayıtlar</option>
+</select>
 <!-- Export Button -->
 <button class="flex items-center gap-2 bg-secondary-container text-on-secondary-container hover:opacity-90 font-label-caps text-label-caps uppercase px-4 py-2 rounded transition-opacity">
 <span class="material-symbols-outlined text-[18px]">picture_as_pdf</span>

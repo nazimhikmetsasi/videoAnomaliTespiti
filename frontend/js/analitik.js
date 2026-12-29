@@ -6,6 +6,29 @@ requireAuth();
 
 const DAY_NAMES = ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"];
 
+// ---- Tarih araligi: ?gun=7|30|0 (0 = tum kayitlar) ----------------------
+// Secim degisince sayfa yeniden yuklenir: doldurma islevleri sablon
+// satirlarini bir kez tuketiyor, ikinci cagriya uygun degil.
+const _rangeSelect = document.getElementById("rangeSelect");
+_rangeSelect.value = new URLSearchParams(location.search).get("gun") || "7";
+if (!_rangeSelect.value) _rangeSelect.value = "7";  // listede olmayan deger
+
+function _rangeStart(days) {
+    return new Date(Date.now() - days * 86400000);
+}
+
+for (const opt of _rangeSelect.options) {
+    if (opt.value === "0") continue;
+    const fmt = (d) => d.toLocaleDateString("tr-TR", { day: "numeric", month: "short" });
+    opt.textContent += " (" + fmt(_rangeStart(Number(opt.value))) + " - " + fmt(new Date()) + ")";
+}
+_rangeSelect.addEventListener("change", () => { location.search = "?gun=" + _rangeSelect.value; });
+
+function _rangeQuery() {
+    const days = Number(_rangeSelect.value);
+    return days ? "?from=" + encodeURIComponent(_rangeStart(days).toISOString()) : "";
+}
+
 function pct(part, total) {
     return total ? (part / total) * 100 : null;
 }
@@ -191,10 +214,11 @@ function fillQualityTable(quality) {
 
 async function load() {
     try {
+        const range = _rangeQuery();
         const [summary, quality, ablation] = await Promise.all([
-            api("/api/analytics/summary"),
-            api("/api/analytics/quality"),
-            api("/api/analytics/ablation"),
+            api("/api/analytics/summary" + range),
+            api("/api/analytics/quality" + range),
+            api("/api/analytics/ablation" + range),
         ]);
         fillMetricCards(summary);
         fillTypeBars(summary);
