@@ -14,6 +14,10 @@ Bunlar dakikalik kosuda GORUNMEZ.
     venv/Scripts/python.exe scripts/soak_test.py --report logs/soak.csv
 
 `--report` hicbir sey olcmez, var olan CSV'den ozet tablo basar.
+
+Kosu PARCALI yapilabilir: ayni `--csv` ile yeniden baslatinca satirlar eklenir,
+`gecen_dk` sifirdan baslar ve ozet parcalari ayri okur. Curume yalniz en uzun
+parcada olculur; sureler ve olay artislari toplanir.
 """
 
 from __future__ import annotations
@@ -42,6 +46,7 @@ sys.path.insert(0, str(ROOT))
 from vision.api_auth import ApiAuth  # noqa: E402
 
 DEFAULT_CSV = ROOT / "logs" / "soak.csv"
+SLEEP_GAP_SEC = 300.0       # iki olcum arasi bundan fazla uzarsa bilgisayar uyumustur
 FIELDS = ("ts", "gecen_dk", "kamera", "fps_toplam", "fps_min", "dusen_toplam",
           "infer_ms_ort", "goru_rss_mb", "gpu_mb", "olay_sayisi", "storage_mb",
           "kamera_ozet")
@@ -138,12 +143,37 @@ def _parse_ozet(text: str | None) -> dict[str, tuple[int, int]]:
     return out
 
 
+def _segments(rows: list[dict]) -> list[list[dict]]:
+    """`gecen_dk` geriye duserse yeni parca baslamistir. Tek satirlik parca
+    sure tasimaz, atilir."""
+    segs: list[list[dict]] = []
+    for row in rows:
+        if not segs or float(row["gecen_dk"]) < float(segs[-1][-1]["gecen_dk"]):
+            segs.append([])
+        segs[-1].append(row)
+    return [s for s in segs if len(s) >= 2]
+
+
+def _span(seg: list[dict]) -> float:
+    return float(seg[-1]["gecen_dk"]) - float(seg[0]["gecen_dk"])
+
+
 def report(csv_path: Path) -> int:
     """Var olan kayittan ilk saat / son saat karsilastirmasi."""
-    rows = list(csv.DictReader(csv_path.open(encoding="utf-8")))
-    if len(rows) < 2:
-        print(f"  {csv_path}: ozet icin en az 2 satir gerek ({len(rows)} var)")
+    with csv_path.open(encoding="utf-8") as handle:
+        all_rows = list(csv.DictReader(handle))
+    segs = _segments(all_rows)
+    if not segs:
+        print(f"  {csv_path}: ozet icin en az 2 satir gerek ({len(all_rows)} var)")
         return 1
+    if len(segs) > 1:
+        print(f"\n  toplam sure          : {sum(map(_span, segs)) / 60:.1f} saat, {len(segs)} parca")
+        for i, seg in enumerate(segs, 1):
+            print(f"    parca {i}: {seg[0]['ts']} -> {seg[-1]['ts']}  "
+                  f"{_span(seg) / 60:5.1f} saat  "
+                  f"olay +{int(seg[-1]['olay_sayisi']) - int(seg[0]['olay_sayisi'])}")
+        print("  asagidaki tablo en uzun parcanin:")
+    rows = max(segs, key=_span)
     span = float(rows[-1]["gecen_dk"])
     first = [r for r in rows if float(r["gecen_dk"]) <= 60] or rows[:1]
     last = [r for r in rows if float(r["gecen_dk"]) >= span - 60] or rows[-1:]
@@ -153,6 +183,8 @@ def report(csv_path: Path) -> int:
 
     print(f"\n  kosu suresi          : {span / 60:.1f} saat  ({len(rows)} olcum)")
     print(f"  kamera               : {rows[-1]['kamera']}")
+    gap = max(float(b["gecen_dk"]) - float(a["gecen_dk"]) for a, b in zip(rows, rows[1:]))
+    print(f"  en uzun olcum boslugu: {gap:.1f} dk")
     print(f"\n  {'metrik':<22} {'ilk saat':>12} {'son saat':>12} {'degisim':>10}")
     for key, label in (("fps_toplam", "toplam FPS"), ("fps_min", "en dusuk kamera FPS"),
                        ("infer_ms_ort", "cikarim ms"), ("goru_rss_mb", "goru RSS MB"),
@@ -160,16 +192,23 @@ def report(csv_path: Path) -> int:
         a, b = avg(first, key), avg(last, key)
         change = f"{(b - a) / a * 100:+.1f}%" if a else "-"
         print(f"  {label:<22} {a:12.1f} {b:12.1f} {change:>10}")
-    print(f"\n  olay sayisi          : {rows[0]['olay_sayisi']} -> {rows[-1]['olay_sayisi']}")
-    print(f"  dusen kare (toplam)  : {rows[-1]['dusen_toplam']}")
-    a0, a1 = _parse_ozet(rows[0].get("kamera_ozet")), _parse_ozet(rows[-1].get("kamera_ozet"))
-    if a1:
+    print(f"\n  olay sayisi          : {segs[0][0]['olay_sayisi']} -> {segs[-1][-1]['olay_sayisi']}")
+    print(f"  dusen kare (toplam)  : {sum(int(seg[-1]['dusen_toplam']) for seg in segs)}")
+    # Aday sayaci goru sureciyle sifirlanir: fark parca icinde alinir, toplanir.
+    total: dict[str, list[int]] = {}
+    for seg in segs:
+        a0, a1 = _parse_ozet(seg[0].get("kamera_ozet")), _parse_ozet(seg[-1].get("kamera_ozet"))
+        for name, (cand, ev) in a1.items():
+            # Gec baslayan kamera ilk satirda yok: farki 0'dan say.
+            c0, e0 = a0.get(name, (0, 0))
+            acc = total.setdefault(name, [0, 0])
+            acc[0] += cand - c0
+            acc[1] += ev - e0
+    if total:
         print(f"\n  {'kamera':<22} {'aday artisi':>12} {'olay artisi':>12}")
-    for name, (cand, ev) in a1.items():
-        # Gec baslayan kamera ilk satirda yok: farki 0'dan say.
-        c0, e0 = a0.get(name, (0, 0))
-        print(f"  {name:<22} {cand - c0:12} {ev - e0:12}")
-        if cand > c0 and ev <= e0:
+    for name, (cand, ev) in total.items():
+        print(f"  {name:<22} {cand:12} {ev:12}")
+        if cand > 0 and ev <= 0:
             print(f"  UYARI: {name} aday uretiyor, olay uretmiyor")
     print("\n  Not: canli kaynakta yuksek dusen kare NORMALDIR -- kamera ~30 FPS")
     print("  uretir, hat ~5 tuketir, gerisi tasarim geregi atilir.")
@@ -213,19 +252,26 @@ def main() -> int:
         writer = csv.DictWriter(handle, fieldnames=FIELDS)
         if new_file:
             writer.writeheader()
-        while time.time() < deadline:
-            try:
-                row = sample(args.base, http, Path(args.storage), started)
-            except httpx.HTTPError as exc:
-                # Olcum kesintisi kosuyu DURDURMAZ; satir atlanir, sebep basilir.
-                print(f"  [{time.strftime('%H:%M:%S')}] olcum alinamadi: {exc}")
+        try:
+            while time.time() < deadline:
+                before = time.time()
+                try:
+                    row = sample(args.base, http, Path(args.storage), started)
+                    writer.writerow(row)
+                    handle.flush()      # 8 saat sonra degil ANINDA diske; cokme olursa veri durur
+                    print(f"  {row['gecen_dk']:6.1f}d {row['kamera']:7} {row['fps_toplam']:7.1f} "
+                          f"{row['goru_rss_mb']:8.1f} {row['gpu_mb']:8.1f} {row['olay_sayisi']:7}")
+                except httpx.HTTPError as exc:
+                    # Olcum kesintisi kosuyu DURDURMAZ; satir atlanir, sebep basilir.
+                    print(f"  [{time.strftime('%H:%M:%S')}] olcum alinamadi: {exc}")
                 time.sleep(args.interval)
-                continue
-            writer.writerow(row)
-            handle.flush()      # 8 saat sonra degil ANINDA diske; cokme olursa veri durur
-            print(f"  {row['gecen_dk']:6.1f}d {row['kamera']:7} {row['fps_toplam']:7.1f} "
-                  f"{row['goru_rss_mb']:8.1f} {row['gpu_mb']:8.1f} {row['olay_sayisi']:7}")
-            time.sleep(args.interval)
+                # Bilgisayar uyuduysa o sure kosuya sayilmaz: yeni parca.
+                slept = time.time() - before - args.interval
+                if slept > SLEEP_GAP_SEC:
+                    print(f"  {slept / 60:.0f} dk uyku/duraklama -> yeni parca")
+                    started, deadline = time.time(), deadline + slept
+        except KeyboardInterrupt:
+            print("\n  durduruldu; ayni --csv ile yeniden baslatinca yeni parca eklenir.")
 
     print(f"\n  bitti. ozet: python scripts/soak_test.py --report {csv_path}")
     return report(csv_path)

@@ -235,8 +235,9 @@ diye sorarsa savunulabilir cevap yoktur. Bu yüzden değiştirilmelidir —
 > klip yaşı, kare yaşı ve toplam boyut tavanını birlikte uygulayan bir
 > saklama politikasıyla giderilmiştir.
 >
-> *(24 saatlik koşunun tablosu ve kamera başına olay sayıları buraya
-> eklenecek. 8 saatlik koşunun olay sayıları kullanılmaz.)*
+> *(Toplam 24 saatlik parçalı koşunun tablosu ve kamera başına olay sayıları
+> buraya eklenecek; parça sayısı ve en uzun parça yazılacak, "kesintisiz"
+> denmeyecek. 8 saatlik koşunun olay sayıları kullanılmaz.)*
 >
 > **4.1.6. Bilinen kişi tanıma**
 >

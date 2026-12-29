@@ -292,8 +292,9 @@ Bitmiş sistemle; kamera başına olay oranı ve ana makineden port erişimi
 izlenerek. Öncesinde: uyku kapalı, Windows Update yeniden başlatması
 ertelenmiş, kanıt saklama tavanı açık.
 
-**Kabul:** 24 sa kesintisiz; FPS sapması yok; RSS platoda; her kamera
-olay üretiyor; disk tavanın altında.
+**Kabul:** toplam 24 sa, parçalı olabilir, en az bir parça 12 saatten uzun
+(2026-12-29; jeton 12 saatte doluyor); en uzun parçada FPS sapması yok ve
+RSS platoda; her kamera olay üretiyor; disk tavanın altında.
 
 **Commit:** `docs: asama 18 - 24 saatlik kosu`
 

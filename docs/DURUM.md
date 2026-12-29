@@ -5,7 +5,7 @@ dosya → `docs/YOL_HARITASI.md` (kalan işin sırası ve kabul ölçütleri) �
 başlanacak aşamanın plan dosyası. Aşama 0–12.6'nın ölçümleri ve bulguları
 `docs/DURUM_ARSIV.md`'de, mimari `docs/PLAN.md`'de.
 
-**Son güncelleme:** 2026-12-28
+**Son güncelleme:** 2026-12-29
 
 ---
 
@@ -15,7 +15,8 @@ başlanacak aşamanın plan dosyası. Aşama 0–12.6'nın ölçümleri ve bulgu
 çekim yapamıyor; bekleyen ölçümler CAVIAR, BEHAVE, GMDCSA-24, ChokePoint
 ve Surveillance Camera Fight ile yapıldı. İlk ölçümün (B0) bulduğu
 sorunlar B1–B5'te düzeltildi ya da azaltıldı; yüz, Gemini ve panel B6–B8'de. Ayrıntı:
-"Aşama 14B". **Sıradaki: 18 (24 saatlik koşu).**
+"Aşama 14B". **18 (24 saatlik koşu) ertelendi** (2026-12-29,
+kullanıcı kararı).
 
 **Aşama 17 tamamlandı** (2026-12-01; açık veriyle ölçüldü, 14B B5).
 - **Hareketli kamera koruması:** referans görünüme kişi maskeli benzerlik.
@@ -2321,13 +2322,42 @@ venv/Scripts/python.exe scripts/run_pilot_cameras.py --cameras webcam_01,zone_01
 venv/Scripts/python.exe scripts/soak_test.py --hours 24 --csv logs/soak_24saat.csv
 ```
 
+### 18 — ertelendi; yapılınca parçalı olacak (2026-12-29)
+
+Koşu bu bilgisayarda çalışıyor, bilgisayar kapanınca durur; şu an uzun
+süre açık bırakılamıyor. Kullanıcı erteledi. 3 dakikalık deneme sağlıklı
+geçti: 4 kamera, toplam 42,6–45,1 FPS, hepsi olay üretti (kayıt
+`logs/soak_deneme_3dk_20261229.csv`, 24 saatlik tabloya katılmaz).
+
+Yapılacağı zaman kurallar:
+
+- **Şart: en az bir parça 12 saatten uzun.** Jeton yenileme gerçek
+  süresiyle yalnız orada sınanır, bellek artışı da uzun parçada görünür.
+  Kalan saatler kısa parçalarla tamamlanır.
+- Her parçada yukarıdaki iki komut aynen verilir; ölçüm aynı CSV'ye
+  eklenir. Durdurmak: iki pencerede de Ctrl+C.
+- `soak_test.py` özeti parçaları ayrı okur: süre ve olay artışları
+  toplanır, FPS ve bellek değişimi yalnız en uzun parçada hesaplanır.
+  Önceden parçaların ilk saatleri birbirine karışıyordu.
+- Bilgisayar uyursa o süre koşuya sayılmaz, yeni parça açılır. En uzun
+  ölçüm boşluğu da özete yazılır.
+- Özet: `venv/Scripts/python.exe scripts/soak_test.py --report logs/soak_24saat.csv`
+- **Teze "24 saat kesintisiz" yazılmaz**; "toplam 24 saat, N parça, en
+  uzunu X saat" yazılır.
+
+Başlangıç kontrolü: uyku kapalı, bekleyen Windows güncellemesi yok, C:
+sürücüsünde 13 GB boş, bütün kameralar "evde" modunda (bildirim gitmez).
+**Kapak kapanırsa bilgisayar uyuyor.** Boş bellek dar: dört kamera ve
+yığın açıkken 16 GB'ın ~1,9 GB'ı boş kaldı.
+
 ---
 
 ## Bir sonraki adım
 
 **Saha çekimi kalktı (2026-12-28): 14B açık veriyle yapılıyor.** Sıra:
 
-1. 18: 24 saatlik kesintisiz koşu (komutlar "18 hazırlığı"nda).
+1. 18 **ertelendi**: toplam 24 saatlik koşu, parçalı, bir parça 12 saatten
+   uzun (komutlar "18 hazırlığı"nda, kurallar "18 — ertelendi"de).
 2. Panelde kalan dört küçük iş (B8).
 3. 19: tez metni; metin hazır, 24 saatlik koşunun tablosu ve Word
    belgesine aktarma kaldı ("saha" değil "açık veri kümeleri").
@@ -2545,6 +2575,7 @@ Panel `http://localhost:8000`, kullanıcı `admin`, şifre `.env`'deki
 | 2026-12-01 | Koruma yalnız "hareketli kamera" işaretlilerde | Sabit kamerada kazancı yok; gece/gündüz geçişinde bölge alarmlarını susturma riski var |
 | 2026-12-01 | Koruma 1 sn kararlılık şartı kısaltılmadı | `zone_01`'de hareketin ilk 1,5 sn'sinde 37 bölge adayı kalıyor; eşik klibe uydurulmaz |
 | 2026-12-28 | Saha çekimi yerine açık veri kümeleri | Kullanıcının çekim olanağı yok; kümeler eğitimde kullanılmadı, daha çok kişi ve sahne var. Bedeli: gerçek kamera ve 25 sn yerde kalma ölçülmüyor |
+| 2026-12-29 | 24 saatlik koşu ertelendi; yapılınca parçalı, en az bir parça 12 saatten uzun | Bilgisayar aralıksız açık kalamıyor. Bedeli: 24 saat boyunca bellek ve FPS değişimi ölçülmüyor, yalnız en uzun parça boyunca |
 | 2026-12-28 | Görü istemcileri 401'de kendisi yeniden giriş yapar | Jeton 12 saatte doluyor, 24 saatlik koşu yarıda bozulurdu |
 | 2026-12-28 | Gemini doğrulaması `onem` kipinde kalıyor, `iptal` açılmıyor | 122 olayda yanlışın 27 / 56'sını siliyor ama 66 gerçek olayın 3'ünü de; kural önceden yazılıydı (B7) |
 | 2026-12-28 | Doğrulama görselinde iki ek örtme katmanı | İzleyici kişiyi kaçırınca yüz açık gidiyordu (B7) |
