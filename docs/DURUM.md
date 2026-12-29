@@ -2371,7 +2371,7 @@ yığın açıkken 16 GB'ın ~1,9 GB'ı boş kaldı.
 ### 19 — tez Word belgesinde güncellendi (2026-12-29)
 
 Yeni belge aslının yanında, adı "- güncel" ile bitiyor (docx ve pdf);
-eski belgeye dokunulmadı. 76 sayfa, 19 şekil, 41 tablo.
+eski belgeye dokunulmadı. 77 sayfa, 19 şekil, 41 tablo.
 
 - Bölüm 4 sayıları bitmiş sistemden: açık veride 42 / 49 olay (kural 24),
   yanlış düşme 8 / 42 günlük klip, oyalanma 3 / 17.
@@ -2380,6 +2380,11 @@ eski belgeye dokunulmadı. 76 sayfa, 19 şekil, 41 tablo.
 - Panel ekran görüntüleri yeni tasarımla yenilendi. Olay detayında
   telemetri yok, sağlık ekranında Kafka ve Spark "ölçülmüyor" görünüyor:
   görüntüler ayrı bir deneme kopyasından alındı.
+- **Pilot kliplerin üçünde filigran var:** `fall_01` (gettyimages),
+  `mixed_01` (shutterstock), `police_run` (mforja.com). Bu kliplerin
+  görüntüsü teze konmaz. Şekil 3.3 ve 4.1, sistem çalışırken GMDCSA-24,
+  BEHAVE, CAVIAR ve `zone_01` ile yeniden alındı (düşme, kavga, koşma,
+  bölge ihlali). Eski (2026-11-26) belgede filigranlı kare duruyor.
 - Tablo, şekil, bölüm ve kaynak atıfları betikle denetlendi; karşılıksız
   atıf ya da metinde anılmayan kaynak yok.
 - Tezde "24 saat" iddiası yok, ölçülen süre 8 saat.
